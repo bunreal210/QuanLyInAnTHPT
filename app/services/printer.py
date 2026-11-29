@@ -337,6 +337,33 @@ def execute_sumatra_print(
                 "message": f"Da gui thanh cong lenh in toi may in: {printer_name}"
             }
         else:
+            # Thu in du phong voi lenh tinh gon neu bi tu choi do print-settings
+            if settings_str:
+                logger.warning(f"Lenh in voi settings '{settings_str}' gap ma loi {process.returncode}. Thu phuong an in rut gon...")
+                fallback_cmd = [sumatra_exe, "-print-to", printer_name, "-silent", pdf_path]
+                try:
+                    fb_process = subprocess.run(fallback_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, timeout=60)
+                    if fb_process.returncode == 0:
+                        return {
+                            "success": True,
+                            "command": " ".join(fallback_cmd),
+                            "message": f"Da gui lenh in (che do fallback) toi may in: {printer_name}"
+                        }
+                except Exception as fb_err:
+                    logger.warning(f"Loi goi fallback Sumatra: {fb_err}")
+
+            # Phuong an du phong 2: ShellExecute cua Windows
+            try:
+                import win32api
+                win32api.ShellExecute(0, "printto", os.path.abspath(pdf_path), f'"{printer_name}"', ".", 0)
+                return {
+                    "success": True,
+                    "command": f"ShellExecute printto {printer_name}",
+                    "message": f"Da gui lenh in truc tiep qua Windows Shell toi may in: {printer_name}"
+                }
+            except Exception as shell_err:
+                logger.warning(f"Loi goi ShellExecute: {shell_err}")
+
             err = process.stderr.strip() or f"SumatraPDF thoat voi ma loi: {process.returncode}"
             return {
                 "success": False,

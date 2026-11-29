@@ -54,7 +54,8 @@ def scale_pdf_to_target_paper(input_pdf_path: str, output_pdf_path: str, target_
     target_w, target_h = PAPER_DIMENSIONS.get(paper_key, (595.0, 842.0))
 
     src_doc = pymupdf.open(input_pdf_path)
-    if len(src_doc) == 0:
+    src_page_count = len(src_doc)
+    if src_page_count == 0:
         src_doc.close()
         raise ValueError("File PDF khong co trang nao!")
 
@@ -73,7 +74,7 @@ def scale_pdf_to_target_paper(input_pdf_path: str, output_pdf_path: str, target_
     out_doc.close()
     src_doc.close()
 
-    logger.info(f"Da co gian PDF {len(src_doc)} trang sang kho {target_paper}: {output_pdf_path}")
+    logger.info(f"Da co gian PDF {src_page_count} trang sang kho {target_paper}: {output_pdf_path}")
     return output_pdf_path
 
 def create_2up_pdf(input_pdf_path: str, output_pdf_path: str, target_paper: str = "A4") -> str:

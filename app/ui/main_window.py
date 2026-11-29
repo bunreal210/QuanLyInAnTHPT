@@ -13,6 +13,8 @@ from PySide6.QtCore import Qt, QThread, Signal, QSize
 from PySide6.QtGui import QFont, QIcon, QPixmap, QColor, QImage, QPainter
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 import fitz
+import logging
+logger = logging.getLogger("print_manager.ui")
 
 from app.services.converter import (
     convert_to_pdf, count_pages, render_page_thumbnail, render_page_pixmap_data,
@@ -25,7 +27,7 @@ from app.services.booklet import (
 )
 from app.services.printer import (
     list_windows_printers, build_sumatra_print_settings, execute_sumatra_print,
-    get_printer_tray_code, apply_devmode_settings
+    get_printer_tray_code, apply_devmode_settings, find_or_extract_sumatra
 )
 from app.ui.print_config_dialog import PrintConfigDialog
 from app.services.storage import organize_and_save_files
@@ -1685,12 +1687,17 @@ class MainWindow(QMainWindow):
         self.cb_printers.clear()
         printers = list_windows_printers()
         default_idx = 0
+        preferred_idx = -1
         for idx, p in enumerate(printers):
             self.cb_printers.addItem(p['display_name'], p)
-            if p.get('is_default'):
+            pname = p.get('windows_name', '').lower()
+            if any(b in pname for b in ['ricoh', 'konica', 'canon', 'hp', 'brother', 'epson', 'bizhub', 'xerox']):
+                if preferred_idx == -1 or p.get('is_default'):
+                    preferred_idx = idx
+            elif p.get('is_default') and preferred_idx == -1:
                 default_idx = idx
         if printers:
-            self.cb_printers.setCurrentIndex(default_idx)
+            self.cb_printers.setCurrentIndex(preferred_idx if preferred_idx != -1 else default_idx)
 
         # 2. Load presets
         self.cb_presets.clear()
@@ -1725,12 +1732,17 @@ class MainWindow(QMainWindow):
         printers = list_windows_printers(force_refresh=True)
         self.cb_printers.clear()
         default_idx = 0
+        preferred_idx = -1
         for idx, p in enumerate(printers):
             self.cb_printers.addItem(p['display_name'], p)
-            if p.get('is_default'):
+            pname = p.get('windows_name', '').lower()
+            if any(b in pname for b in ['ricoh', 'konica', 'canon', 'hp', 'brother', 'epson', 'bizhub', 'xerox']):
+                if preferred_idx == -1 or p.get('is_default'):
+                    preferred_idx = idx
+            elif p.get('is_default') and preferred_idx == -1:
                 default_idx = idx
         if printers:
-            self.cb_printers.setCurrentIndex(default_idx)
+            self.cb_printers.setCurrentIndex(preferred_idx if preferred_idx != -1 else default_idx)
         self.status_bar_label.setText(f"Đã làm mới danh sách máy in: tìm thấy {len(printers)} máy in.")
 
     def load_requesters_dropdown(self, keyword=""):
