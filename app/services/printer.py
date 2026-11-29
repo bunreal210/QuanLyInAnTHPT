@@ -67,11 +67,13 @@ def build_sumatra_print_settings(
     duplex: int = 1, # 0: 1 mat (simplex), 1: 2 mat lat dai (duplexlong), 2: 2 mat lat ngan (duplexshort)
     color: int = 0,  # 0: den trang (monochrome), 1: mau (color)
     paper: str = "A4",
-    collate: bool = True
+    collate: bool = True,
+    bin_name_or_code: Any = None,
+    fit: bool = True
 ) -> str:
     """
     Tao chuoi -print-settings cho SumatraPDF.
-    Vi du: '1x,duplexlong,monochrome,paper=A4,collate'
+    Vi du: '1x,duplexlong,monochrome,paper=A4,collate,fit,bin=3'
     """
     parts = []
     # So ban in
@@ -98,6 +100,14 @@ def build_sumatra_print_settings(
     if paper:
         parts.append(f"paper={paper}")
 
+    # Co gian vua kho giay (Fit to printable area)
+    if fit:
+        parts.append("fit")
+
+    # Khay giay (Paper Tray / Bin)
+    if bin_name_or_code is not None:
+        parts.append(f"bin={bin_name_or_code}")
+
     # Chia tap (Collate)
     if collate:
         parts.append("collate")
@@ -106,7 +116,44 @@ def build_sumatra_print_settings(
 
     return ",".join(parts)
 
-def apply_devmode_settings(printer_name: str, duplex: int = 1, color: int = 0, paper: str = "A4"):
+def get_printer_tray_code(printer_name: str, tray_target: str = "tray2") -> Optional[int]:
+    """
+    Tra ve ma bincode thuc te cua khay giay tren driver may in Windows (Ricoh, Konica, Canon, HP...)
+    tray_target co the la: 'tray1', 'tray2', 'tray3', 'bypass', 'auto'
+    """
+    target = str(tray_target).lower().strip().replace(" ", "").replace("_", "")
+    if target in ("", "auto", "none"):
+        return None
+
+    try:
+        import win32print
+        import win32con
+        binnames = win32print.DeviceCapabilities(printer_name, '', win32con.DC_BINNAMES)
+        bincodes = win32print.DeviceCapabilities(printer_name, '', win32con.DC_BINS)
+
+        for code, name in zip(bincodes, binnames):
+            clean_name = name.lower().replace(" ", "").replace("_", "")
+            if target == "tray2" and ("tray2" in clean_name or "khay2" in clean_name):
+                return code
+            elif target == "tray1" and ("tray1" in clean_name or "khay1" in clean_name):
+                return code
+            elif target in ("tray3", "khay3") and ("tray3" in clean_name or "khay3" in clean_name):
+                return code
+            elif target in ("bypass", "khaytay", "manual") and ("bypass" in clean_name or "khaytay" in clean_name or "manual" in clean_name):
+                return code
+    except Exception as e:
+        logger.warning(f"Loi lay DeviceCapabilities DC_BINS cho {printer_name}: {e}")
+
+    # Fallback ma chuan Windows DMBIN
+    if target == "tray2":
+        return 2  # DMBIN_LOWER (Tray 2)
+    elif target == "tray1":
+        return 1  # DMBIN_UPPER (Tray 1)
+    elif target in ("bypass", "khaytay"):
+        return 4  # DMBIN_MANUAL (Bypass)
+    return None
+
+def apply_devmode_settings(printer_name: str, duplex: int = 1, color: int = 0, paper: str = "A4", tray_code: Optional[int] = None):
     """
     Phuong an du phong cho driver Ricoh / Konica:
     Can thiep truc tiep vao DEVMODE cua Windows truoc khi in
@@ -139,12 +186,22 @@ def apply_devmode_settings(printer_name: str, duplex: int = 1, color: int = 0, p
                     devmode.Color = 1
                 devmode.Fields |= win32con.DM_COLOR
 
-                # Paper size (DMPAPER_A4 = 9, DMPAPER_A3 = 8)
-                if paper.upper() == "A3":
+                # Paper size (DMPAPER_A4 = 9, DMPAPER_A3 = 8, DMPAPER_A5 = 11)
+                paper_upper = paper.upper()
+                if paper_upper == "A3":
                     devmode.PaperSize = 8
+                elif paper_upper == "A5":
+                    devmode.PaperSize = 11
+                elif paper_upper == "LETTER":
+                    devmode.PaperSize = 1
                 else:
                     devmode.PaperSize = 9
                 devmode.Fields |= win32con.DM_PAPERSIZE
+
+                # Paper Tray (Khay giay)
+                if tray_code is not None:
+                    devmode.DefaultSource = int(tray_code)
+                    devmode.Fields |= win32con.DM_DEFAULTSOURCE
 
                 # Tra ve doi tuong devmode da duoc cau hinh
                 return devmode

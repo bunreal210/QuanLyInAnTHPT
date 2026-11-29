@@ -19,11 +19,15 @@ from app.services.converter import (
     parse_page_ranges, extract_pages_to_new_pdf,
     WordBatchConverter, ExcelBatchConverter
 )
-from app.services.booklet import create_booklet_pdf
+from app.services.booklet import (
+    create_booklet_pdf, create_2up_pdf, scale_pdf_to_target_paper,
+    split_cover_and_body_pdf, detect_pdf_paper_size
+)
 from app.services.printer import (
     list_windows_printers, build_sumatra_print_settings, execute_sumatra_print,
-    open_windows_print_dialog, open_printer_preferences_dialog, open_printer_device_settings_dialog
+    get_printer_tray_code, apply_devmode_settings
 )
+from app.ui.print_config_dialog import PrintConfigDialog
 from app.services.storage import organize_and_save_files
 from app.services.pricing import calculate_print_cost
 from app.services.excel_sync import export_full_excel, append_job_to_excel, append_job_to_excel_async
@@ -41,6 +45,7 @@ from app.db.models import (
     get_requesters, search_requesters, get_recent_requester_ids, get_cached_requesters,
     get_printers, get_presets, get_setting, set_setting,
     create_print_job, update_print_job_status, add_requester,
+    create_preset, update_preset, delete_preset, get_preset_by_id, get_preset_by_name,
     get_all_price_rules, update_price_rule_amount, add_price_rule,
     delete_price_rule, reset_default_prices,
     import_classes_from_excel, create_classes_template_excel,
@@ -398,12 +403,20 @@ class BatchPrintWorker(QThread):
             self.item_status_signal.emit(queue_idx, "🔵 Đang in...", "#0284c7")
 
             try:
+                item_cfg = item.get('config', {})
                 req_data = self.job_configs['req_data']
-                duplex_val = self.job_configs['duplex_val']
-                paper = self.job_configs['paper']
-                color = self.job_configs['color']
-                copies = self.job_configs['copies']
-                is_booklet = (duplex_val == 3)
+                duplex_val = item_cfg.get('duplex', self.job_configs['duplex_val'])
+                paper = item_cfg.get('paper', self.job_configs['paper'])
+                color = item_cfg.get('color', self.job_configs['color'])
+                copies = item_cfg.get('copies', self.job_configs['copies'])
+                layout_mode = item_cfg.get('layout_mode', self.job_configs.get('layout_mode', 'standard'))
+                is_booklet = (duplex_val == 3 or layout_mode == 'booklet')
+                is_2up = (layout_mode == '2up')
+                staple_val = item_cfg.get('staple', self.job_configs.get('staple', 0))
+                cover_val = item_cfg.get('cover_mode', self.job_configs.get('cover_mode', 0))
+                tray_val = item_cfg.get('tray', self.job_configs.get('tray', 'auto'))
+                fit_paper = item_cfg.get('fit_to_paper', self.job_configs.get('fit_to_paper', True))
+                orig_paper = item_cfg.get('orig_paper', self.job_configs.get('original_paper', 'auto'))
                 printer_name = self.job_configs['printer_name']
 
                 src_pdf = item['pdf_path']
@@ -415,6 +428,20 @@ class BatchPrintWorker(QThread):
                     create_booklet_pdf(ready_pdf, booklet_pdf, target_paper=paper)
                     ready_pdf = booklet_pdf
                     duplex_for_printer = 2
+                elif is_2up:
+                    two_up_pdf = os.path.splitext(ready_pdf)[0] + "_2up.pdf"
+                    create_2up_pdf(ready_pdf, two_up_pdf, target_paper=paper)
+                    ready_pdf = two_up_pdf
+                    duplex_for_printer = duplex_val
+                else:
+                    if fit_paper and ready_pdf and os.path.exists(ready_pdf):
+                        try:
+                            scaled_pdf = os.path.splitext(ready_pdf)[0] + f"_{paper.lower()}.pdf"
+                            scale_pdf_to_target_paper(ready_pdf, scaled_pdf, target_paper=paper)
+                            ready_pdf = scaled_pdf
+                        except Exception:
+                            pass
+                    duplex_for_printer = duplex_val
 
                 cost_info = calculate_print_cost(
                     pages_count=item.get("pages", 1),
@@ -422,7 +449,9 @@ class BatchPrintWorker(QThread):
                     paper=paper,
                     duplex=duplex_val,
                     color=color,
-                    is_booklet=is_booklet
+                    is_booklet=is_booklet,
+                    nup=2 if is_2up else 1,
+                    cover_mode=cover_val
                 )
 
                 saved_orig, saved_pdf = organize_and_save_files(
@@ -458,23 +487,45 @@ class BatchPrintWorker(QThread):
                     "status": "pending",
                     "paid_status": "unpaid",
                     "note": self.job_configs.get('note', ''),
-                    "print_file_path": ready_pdf
+                    "print_file_path": ready_pdf,
+                    "original_paper": orig_paper,
+                    "layout_mode": layout_mode,
+                    "staple": staple_val,
+                    "cover_mode": cover_val
                 }
                 job_id = create_print_job(job_data)
 
-                settings_str = build_sumatra_print_settings(
-                    copies=copies,
-                    duplex=duplex_for_printer,
-                    color=color,
-                    paper=paper,
-                    collate=True
-                )
-                res = execute_sumatra_print(
-                    self.sumatra_exe,
-                    printer_name,
-                    ready_pdf,
-                    settings_str
-                )
+                # Xu ly in bia Khay 2 hoac khay mac dinh
+                if cover_val in (1, 2) and ready_pdf and os.path.exists(ready_pdf):
+                    cov_p = os.path.splitext(ready_pdf)[0] + "_cover.pdf"
+                    bod_p = os.path.splitext(ready_pdf)[0] + "_body.pdf"
+                    c_pdf, b_pdf = split_cover_and_body_pdf(ready_pdf, cov_p, bod_p, cover_mode=cover_val)
+                    tray2_bin = get_printer_tray_code(printer_name, "tray2")
+                    body_bin = get_printer_tray_code(printer_name, tray_val)
+                    c_settings = build_sumatra_print_settings(copies=copies, duplex=0, color=color, paper=paper, bin_name_or_code=tray2_bin, fit=True)
+                    b_settings = build_sumatra_print_settings(copies=copies, duplex=duplex_for_printer, color=color, paper=paper, bin_name_or_code=body_bin, fit=True)
+                    if c_pdf and os.path.exists(c_pdf):
+                        execute_sumatra_print(self.sumatra_exe, printer_name, c_pdf, c_settings)
+                    if b_pdf and os.path.exists(b_pdf):
+                        res = execute_sumatra_print(self.sumatra_exe, printer_name, b_pdf, b_settings)
+                    else:
+                        res = {"success": True}
+                else:
+                    bin_code = get_printer_tray_code(printer_name, tray_val)
+                    settings_str = build_sumatra_print_settings(
+                        copies=copies,
+                        duplex=duplex_for_printer,
+                        color=color,
+                        paper=paper,
+                        bin_name_or_code=bin_code,
+                        fit=True
+                    )
+                    res = execute_sumatra_print(
+                        self.sumatra_exe,
+                        printer_name,
+                        ready_pdf,
+                        settings_str
+                    )
 
                 if res.get("success"):
                     update_print_job_status(job_id, "printed")
@@ -553,24 +604,48 @@ class FileDropListWidget(QTableWidget):
 class BackgroundPrintWorker(QThread):
     finished_signal = Signal(dict)
 
-    def __init__(self, job_data, sumatra_exe, settings_str, print_mode="silent"):
+    def __init__(self, job_data, sumatra_exe, settings_str, print_mode="silent", cover_info=None):
         super().__init__()
         self.job_data = job_data
         self.sumatra_exe = sumatra_exe
         self.settings_str = settings_str
         self.print_mode = print_mode
+        self.cover_info = cover_info
 
     def run(self):
-        if self.print_mode == "dialog":
-            res = open_windows_print_dialog(
-                file_path=self.job_data.get('original_file_path'),
-                pdf_path=self.job_data.get('print_file_path'),
-                printer_name=self.job_data.get('printer_name'),
-                prefer_original_app=False,
-                settings_str=self.settings_str
-            )
+        # Xu ly in bia rieng neu co (Khay 2 cho bia, Khay chinh cho ruot)
+        if self.cover_info:
+            cover_pdf = self.cover_info.get("cover_pdf")
+            cover_settings = self.cover_info.get("cover_settings", "")
+            res_cover = {"success": True}
+            if cover_pdf and os.path.exists(cover_pdf):
+                res_cover = execute_sumatra_print(
+                    self.sumatra_exe,
+                    self.job_data['printer_name'],
+                    cover_pdf,
+                    cover_settings
+                )
+                if not res_cover.get("success"):
+                    self.finished_signal.emit({
+                        "job_id": self.job_data.get('job_id'),
+                        "result": res_cover,
+                        "mode": self.print_mode
+                    })
+                    return
+
+            body_pdf = self.cover_info.get("body_pdf")
+            body_settings = self.cover_info.get("body_settings", self.settings_str)
+            if body_pdf and os.path.exists(body_pdf):
+                res = execute_sumatra_print(
+                    self.sumatra_exe,
+                    self.job_data['printer_name'],
+                    body_pdf,
+                    body_settings
+                )
+            else:
+                res = res_cover
         else:
-            # 1. Gui lenh in toi SumatraPDF (in ngam)
+            # Gui lenh in truc tiep toi SumatraPDF (in ngam, khong hien bat ky hop thoai Windows nao)
             res = execute_sumatra_print(
                 self.sumatra_exe,
                 self.job_data['printer_name'],
@@ -701,11 +776,24 @@ class MainWindow(QMainWindow):
         left_layout.addLayout(btn_box)
 
         # Preset nhanh
-        preset_layout = QHBoxLayout()
-        preset_layout.addWidget(QLabel("Mẫu cấu hình:"))
+        preset_layout = QVBoxLayout()
+        preset_h1 = QHBoxLayout()
+        preset_h1.addWidget(QLabel("Mẫu cấu hình:"))
         self.cb_presets = QComboBox()
         self.cb_presets.currentIndexChanged.connect(self.apply_preset)
-        preset_layout.addWidget(self.cb_presets, 1)
+        preset_h1.addWidget(self.cb_presets, 1)
+        preset_layout.addLayout(preset_h1)
+
+        preset_h2 = QHBoxLayout()
+        self.btn_open_config_left = QPushButton("⚙️ Thiết lập chi tiết...")
+        self.btn_open_config_left.setStyleSheet("background-color: #0284c7; color: white; font-weight: bold; padding: 4px 8px; border-radius: 4px;")
+        self.btn_open_config_left.clicked.connect(self.open_print_config_dialog)
+        self.btn_save_current_preset = QPushButton("💾 Lưu mẫu hiện tại...")
+        self.btn_save_current_preset.setStyleSheet("background-color: #0d9488; color: white; font-weight: bold; padding: 4px 8px; border-radius: 4px;")
+        self.btn_save_current_preset.clicked.connect(self.save_current_as_preset_dialog)
+        preset_h2.addWidget(self.btn_open_config_left)
+        preset_h2.addWidget(self.btn_save_current_preset)
+        preset_layout.addLayout(preset_h2)
         left_layout.addLayout(preset_layout)
 
         # Áp dụng cho tất cả
@@ -772,88 +860,209 @@ class MainWindow(QMainWindow):
 
         mid_layout.addWidget(grp_req)
 
-        # Group 2: Thiết lập máy in & Giấy
-        grp_print = QGroupBox("Cấu hình in ấn")
-        print_grid = QGridLayout(grp_print)
+        # Group 2: Thiết lập máy in & Cấu hình in ấn
+        grp_print = QGroupBox("Cấu hình in ấn chuyên nghiệp (Thay thế Print Dialog Windows)")
+        grp_print.setStyleSheet("QGroupBox { font-weight: bold; color: #1e3a8a; }")
+        print_vbox = QVBoxLayout(grp_print)
+        print_vbox.setSpacing(8)
 
+        # Thanh chọn nhanh Mẫu cấu hình 1-chạm
+        qp_box = QGroupBox("🎯 Chọn nhanh cấu hình mẫu (1-chạm)")
+        qp_box.setStyleSheet("QGroupBox { font-size: 8.5pt; color: #047857; font-weight: bold; }")
+        qp_layout = QGridLayout(qp_box)
+        qp_layout.setContentsMargins(6, 6, 6, 6)
+        qp_layout.setSpacing(5)
+
+        self.btn_qp_exam = QPushButton("📄 Đề thi A4 (2 mặt)")
+        self.btn_qp_exam.setToolTip("In đề thi 2 mặt lật cạnh dài chuẩn, đen trắng, khổ A4")
+        self.btn_qp_exam.setStyleSheet("background-color: #dbeafe; color: #1e40af; font-weight: bold; padding: 4px;")
+        self.btn_qp_exam.clicked.connect(lambda: self.apply_quick_preset("📄 Đề thi A4 chuẩn (2 mặt, Đen trắng)"))
+        qp_layout.addWidget(self.btn_qp_exam, 0, 0)
+
+        self.btn_qp_booklet_a4 = QPushButton("📖 Sách Booklet A4")
+        self.btn_qp_booklet_a4.setToolTip("Đóng sách gập đôi khổ A4, lật cạnh ngắn, ghim giữa")
+        self.btn_qp_booklet_a4.setStyleSheet("background-color: #fef3c7; color: #92400e; font-weight: bold; padding: 4px;")
+        self.btn_qp_booklet_a4.clicked.connect(lambda: self.apply_quick_preset("📖 Sách Booklet A4 (Gập đôi, Ghim giữa)"))
+        qp_layout.addWidget(self.btn_qp_booklet_a4, 0, 1)
+
+        self.btn_qp_booklet_a3 = QPushButton("📖 Sách Booklet A3")
+        self.btn_qp_booklet_a3.setToolTip("Khổ A3 gập đôi thành sách A4")
+        self.btn_qp_booklet_a3.setStyleSheet("background-color: #fef3c7; color: #92400e; font-weight: bold; padding: 4px;")
+        self.btn_qp_booklet_a3.clicked.connect(lambda: self.apply_quick_preset("📖 Sách Booklet A3 (Khổ A3 gập đôi ra sách A4)"))
+        qp_layout.addWidget(self.btn_qp_booklet_a3, 0, 2)
+
+        self.btn_qp_2up = QPushButton("📑 2 trang/mặt (2-Up)")
+        self.btn_qp_2up.setToolTip("Ghép 2 trang tài liệu vào 1 mặt giấy để tiết kiệm giấy in")
+        self.btn_qp_2up.setStyleSheet("background-color: #e0e7ff; color: #3730a3; font-weight: bold; padding: 4px;")
+        self.btn_qp_2up.clicked.connect(lambda: self.apply_quick_preset("📑 In 2 trang vào 1 mặt (2-Up tiết kiệm giấy)"))
+        qp_layout.addWidget(self.btn_qp_2up, 0, 3)
+
+        self.btn_qp_staple1 = QPushButton("📌 Đề 1 ghim góc")
+        self.btn_qp_staple1.setToolTip("Đề thi bấm 1 ghim ở góc trên bên trái")
+        self.btn_qp_staple1.setStyleSheet("background-color: #fce7f3; color: #9d174d; font-weight: bold; padding: 4px;")
+        self.btn_qp_staple1.clicked.connect(lambda: self.apply_quick_preset("📌 Đề thi A4 kèm 1 ghim góc"))
+        qp_layout.addWidget(self.btn_qp_staple1, 1, 0)
+
+        self.btn_qp_staple2 = QPushButton("📌 Tài liệu 2 ghim")
+        self.btn_qp_staple2.setToolTip("Tài liệu dày dập 2 ghim dọc mép gáy bên trái")
+        self.btn_qp_staple2.setStyleSheet("background-color: #fce7f3; color: #9d174d; font-weight: bold; padding: 4px;")
+        self.btn_qp_staple2.clicked.connect(lambda: self.apply_quick_preset("📌 Tài liệu dày kèm 2 ghim gáy"))
+        qp_layout.addWidget(self.btn_qp_staple2, 1, 1)
+
+        self.btn_qp_cover_tray2 = QPushButton("🎨 Bìa Khay 2 + Ruột")
+        self.btn_qp_cover_tray2.setToolTip("Trang 1 lấy từ Khay 2 (giấy bìa màu), ruột in 2 mặt từ Khay 1")
+        self.btn_qp_cover_tray2.setStyleSheet("background-color: #f3e8ff; color: #6b21a8; font-weight: bold; padding: 4px;")
+        self.btn_qp_cover_tray2.clicked.connect(lambda: self.apply_quick_preset("🎨 Bìa Khay 2 + Ruột 2 mặt (Giáo trình)"))
+        qp_layout.addWidget(self.btn_qp_cover_tray2, 1, 2)
+
+        self.btn_qp_single = QPushButton("📄 Đề 1 mặt (Đơn)")
+        self.btn_qp_single.setToolTip("In 1 mặt chuẩn A4 đen trắng")
+        self.btn_qp_single.setStyleSheet("background-color: #f3f4f6; color: #374151; font-weight: bold; padding: 4px;")
+        self.btn_qp_single.clicked.connect(lambda: self.apply_quick_preset("Phiếu học tập (A4, 1 mặt, Đen trắng)"))
+        qp_layout.addWidget(self.btn_qp_single, 1, 3)
+
+        print_vbox.addWidget(qp_box)
+
+        print_grid = QGridLayout()
+        print_grid.setSpacing(6)
+
+        # Hang 0: May in + Nut thiet lap cau hinh
         print_grid.addWidget(QLabel("Máy in:"), 0, 0)
         printer_h_layout = QHBoxLayout()
         self.cb_printers = QComboBox()
         self.cb_printers.currentIndexChanged.connect(self.recalculate_cost)
         printer_h_layout.addWidget(self.cb_printers, 1)
 
-        self.btn_printer_properties = QPushButton("⚙️ Cấu hình máy in (Properties)...")
+        self.btn_printer_properties = QPushButton("⚙️ Thiết lập cấu hình in (Preferences)...")
         self.btn_printer_properties.setStyleSheet("""
             QPushButton {
                 background-color: #0284c7;
                 color: white;
                 font-weight: bold;
-                padding: 6px 12px;
+                padding: 6px 14px;
                 border-radius: 4px;
             }
             QPushButton:hover { background-color: #0369a1; }
         """)
-        self.btn_printer_properties.setToolTip("Mở bảng tùy chọn driver máy in (Printing Preferences) để cấu hình sâu: Bộ dập ghim (Stapler), đục lỗ, khay giấy dày...")
-
-        # Menu tùy chọn cấu hình in sâu
-        prop_menu = QMenu(self)
-        act_preferences = prop_menu.addAction("📑 Tùy chọn in (Dập ghim, Khay giấy, Chế độ in)...")
-        act_preferences.triggered.connect(lambda: self.open_selected_printer_properties(mode="preferences"))
-        act_properties = prop_menu.addAction("🛠️ Thuộc tính thiết bị (Cấu hình phần cứng Finisher)...")
-        act_properties.triggered.connect(lambda: self.open_selected_printer_properties(mode="properties"))
-        prop_menu.addSeparator()
-        act_refresh_printers = prop_menu.addAction("🔄 Làm mới danh sách máy in")
-        act_refresh_printers.triggered.connect(self.refresh_printers_dropdown)
-        self.btn_printer_properties.setMenu(prop_menu)
-
+        self.btn_printer_properties.setToolTip("Mở bảng thiết lập cấu hình in chi tiết (Khổ in, Màu, 2 mặt, 2-up, Booklet, Ghim, Bìa Khay 2) và quản lý mẫu cài sẵn")
+        self.btn_printer_properties.clicked.connect(self.open_print_config_dialog)
         printer_h_layout.addWidget(self.btn_printer_properties)
         print_grid.addLayout(printer_h_layout, 0, 1)
 
-        print_grid.addWidget(QLabel("Khổ giấy:"), 1, 0)
+        # Hang 1: Kho in (Kho file goc & Kho giay in ra)
+        print_grid.addWidget(QLabel("Khổ in (Gốc → Ra):"), 1, 0)
+        paper_box = QHBoxLayout()
+        self.cb_orig_paper = QComboBox()
+        self.cb_orig_paper.addItem("🔍 Auto phát hiện", "auto")
+        self.cb_orig_paper.addItem("A4", "A4")
+        self.cb_orig_paper.addItem("A3", "A3")
+        self.cb_orig_paper.addItem("A5", "A5")
+        self.cb_orig_paper.addItem("Letter", "Letter")
+        self.cb_orig_paper.currentIndexChanged.connect(self.on_config_changed)
+        paper_box.addWidget(self.cb_orig_paper)
+
+        self.lbl_detected_paper = QLabel("(Gốc: A4)")
+        self.lbl_detected_paper.setStyleSheet("color: #6b7280; font-size: 8.5pt;")
+        paper_box.addWidget(self.lbl_detected_paper)
+
+        paper_box.addWidget(QLabel("➔"))
+
         self.cb_paper = QComboBox()
-        self.cb_paper.addItems(["A4", "A3", "A5"])
-        self.cb_paper.currentIndexChanged.connect(self.recalculate_cost)
-        print_grid.addWidget(self.cb_paper, 1, 1)
+        self.cb_paper.addItems(["A4", "A3", "A5", "Letter"])
+        self.cb_paper.currentIndexChanged.connect(self.on_config_changed)
+        paper_box.addWidget(self.cb_paper)
 
-        print_grid.addWidget(QLabel("Chế độ in:"), 2, 0)
-        self.cb_duplex = QComboBox()
-        self.cb_duplex.addItem("2 mặt - Lật cạnh dài (Chuẩn)", 1)
-        self.cb_duplex.addItem("1 mặt (Đơn)", 0)
-        self.cb_duplex.addItem("2 mặt - Lật cạnh ngắn (Ngang)", 2)
-        self.cb_duplex.addItem("📖 In Booklet (Sách gập đôi ghim giữa)", 3)
-        self.cb_duplex.currentIndexChanged.connect(self.recalculate_cost)
-        print_grid.addWidget(self.cb_duplex, 2, 1)
+        self.chk_fit_paper = QCheckBox("Co giãn vừa khổ (Fit)")
+        self.chk_fit_paper.setChecked(True)
+        self.chk_fit_paper.toggled.connect(self.on_config_changed)
+        paper_box.addWidget(self.chk_fit_paper)
+        print_grid.addLayout(paper_box, 1, 1)
 
-        print_grid.addWidget(QLabel("Màu sắc:"), 3, 0)
+        # Hang 2: Mau sac
+        print_grid.addWidget(QLabel("Màu sắc:"), 2, 0)
         self.cb_color = QComboBox()
-        self.cb_color.addItem("Đen trắng (Monochrome)", 0)
-        self.cb_color.addItem("In màu (Color)", 1)
-        self.cb_color.currentIndexChanged.connect(self.recalculate_cost)
-        print_grid.addWidget(self.cb_color, 3, 1)
+        self.cb_color.addItem("⚫ Đen trắng (Monochrome)", 0)
+        self.cb_color.addItem("🎨 In màu (Color)", 1)
+        self.cb_color.currentIndexChanged.connect(self.on_config_changed)
+        print_grid.addWidget(self.cb_color, 2, 1)
 
-        print_grid.addWidget(QLabel("Số bản in (Copies):"), 4, 0)
+        # Hang 3: Che do mat in
+        print_grid.addWidget(QLabel("Số mặt in:"), 3, 0)
+        self.cb_duplex = QComboBox()
+        self.cb_duplex.addItem("📄 2 mặt - Lật cạnh dài (Chuẩn dọc)", 1)
+        self.cb_duplex.addItem("📄 1 mặt (Đơn)", 0)
+        self.cb_duplex.addItem("📄 2 mặt - Lật cạnh ngắn (Ngang / Giấy thi)", 2)
+        self.cb_duplex.currentIndexChanged.connect(self.on_config_changed)
+        print_grid.addWidget(self.cb_duplex, 3, 1)
+
+        # Hang 4: Bo cuc (2 trang vao 1 mat / Booklet)
+        print_grid.addWidget(QLabel("Bố cục & Booklet:"), 4, 0)
+        self.cb_layout_mode = QComboBox()
+        self.cb_layout_mode.addItem("📄 Chuẩn (1 trang / mặt)", "standard")
+        self.cb_layout_mode.addItem("📑 In 2 trang vào 1 mặt (2-Up - Tiết kiệm giấy)", "2up")
+        self.cb_layout_mode.addItem("📖 In Booklet (Sách gập đôi ghim giữa)", "booklet")
+        self.cb_layout_mode.currentIndexChanged.connect(self.on_layout_mode_changed)
+        print_grid.addWidget(self.cb_layout_mode, 4, 1)
+
+        # Hang 5: Tuy chon ghim
+        print_grid.addWidget(QLabel("Tùy chọn ghim:"), 5, 0)
+        self.cb_staple = QComboBox()
+        self.cb_staple.addItem("❌ Không bấm ghim", 0)
+        self.cb_staple.addItem("📌 1 ghim (Góc trên bên trái - Top Left)", 1)
+        self.cb_staple.addItem("📌 2 ghim (Dọc mép gáy bên trái - Left Edge)", 2)
+        self.cb_staple.addItem("📖 Ghim giữa gáy (Saddle Stitch Booklet)", 3)
+        self.cb_staple.currentIndexChanged.connect(self.on_config_changed)
+        print_grid.addWidget(self.cb_staple, 5, 1)
+
+        # Hang 6: In bia Khay 2
+        print_grid.addWidget(QLabel("Tùy chọn in bìa:"), 6, 0)
+        self.cb_cover = QComboBox()
+        self.cb_cover.addItem("❌ Không in bìa riêng", 0)
+        self.cb_cover.addItem("🎨 Bìa trước lấy từ Khay 2 (Tray 2)", 1)
+        self.cb_cover.addItem("🎨 Cả bìa trước & sau từ Khay 2 (Tray 2)", 2)
+        self.cb_cover.addItem("📄 Toàn bộ tài liệu lấy từ Khay 2", 3)
+        self.cb_cover.currentIndexChanged.connect(self.on_config_changed)
+        print_grid.addWidget(self.cb_cover, 6, 1)
+
+        # Hang 7: Khay giay chinh
+        print_grid.addWidget(QLabel("Khay giấy chính:"), 7, 0)
+        self.cb_tray = QComboBox()
+        self.cb_tray.addItem("🔄 Tự động (Auto Tray)", "auto")
+        self.cb_tray.addItem("📥 Khay 1 (Tray 1 - Giấy thường)", "tray1")
+        self.cb_tray.addItem("📥 Khay 2 (Tray 2)", "tray2")
+        self.cb_tray.addItem("📥 Khay tay (Bypass Tray)", "bypass")
+        self.cb_tray.currentIndexChanged.connect(self.on_config_changed)
+        print_grid.addWidget(self.cb_tray, 7, 1)
+
+        # Hang 8: So ban in (Copies) & Khoang trang
+        print_grid.addWidget(QLabel("Số bản in:"), 8, 0)
+        copies_range_box = QHBoxLayout()
         self.sp_copies = QSpinBox()
         self.sp_copies.setRange(1, 1000)
         self.sp_copies.setValue(1)
         self.sp_copies.valueChanged.connect(self.recalculate_cost)
-        print_grid.addWidget(self.sp_copies, 4, 1)
+        copies_range_box.addWidget(self.sp_copies, 1)
 
-        print_grid.addWidget(QLabel("Khoảng trang cần in:"), 5, 0)
+        copies_range_box.addWidget(QLabel("Khoảng trang:"))
         self.txt_page_range = QLineEdit()
-        self.txt_page_range.setPlaceholderText("Để trống = in hết (vd: 1-3, 5, 8-10)")
+        self.txt_page_range.setPlaceholderText("Trống = in hết (vd: 1-3, 5)")
         self.txt_page_range.textChanged.connect(self.recalculate_cost)
-        print_grid.addWidget(self.txt_page_range, 5, 1)
+        copies_range_box.addWidget(self.txt_page_range, 2)
+        print_grid.addLayout(copies_range_box, 8, 1)
 
-        print_grid.addWidget(QLabel("Ghi chú lượt in:"), 6, 0)
+        # Hang 9: Ghi chu luot in
+        print_grid.addWidget(QLabel("Ghi chú:"), 9, 0)
         self.txt_job_note = QLineEdit()
-        self.txt_job_note.setPlaceholderText("Vd: Đề thi khảo sát chung, Phiếu bài tập...")
-        print_grid.addWidget(self.txt_job_note, 6, 1)
+        self.txt_job_note.setPlaceholderText("Vd: Đề khảo sát chung, tài liệu ôn thi...")
+        print_grid.addWidget(self.txt_job_note, 9, 1)
 
-        lbl_finisher_tip = QLabel("💡 <i>Máy có bộ dập ghim Finisher: bấm <b>'⚙️ Cấu hình máy in (Properties)'</b> ở trên để chọn dập 1 ghim, 2 ghim hoặc dập ghim giữa Booklet (Saddle Stitch).</i>")
-        lbl_finisher_tip.setStyleSheet("color: #0284c7; font-size: 9pt;")
-        lbl_finisher_tip.setWordWrap(True)
-        print_grid.addWidget(lbl_finisher_tip, 7, 0, 1, 2)
+        # Hang 10: Tom tat cau hinh
+        self.lbl_config_summary = QLabel("🏷️ Cấu hình: A4 → A4 | 2 mặt lật dài | Đen trắng | Bố cục: Chuẩn | Không ghim | Khay tự động")
+        self.lbl_config_summary.setStyleSheet("background-color: #f8fafc; border: 1px solid #cbd5e1; padding: 6px 10px; border-radius: 4px; color: #1e3a8a; font-weight: bold; font-size: 8.5pt;")
+        self.lbl_config_summary.setWordWrap(True)
+        print_grid.addWidget(self.lbl_config_summary, 10, 0, 1, 2)
 
+        print_vbox.addLayout(print_grid)
         mid_layout.addWidget(grp_print)
 
         # Group 3: Tiền và Miễn phí
@@ -952,8 +1161,8 @@ class MainWindow(QMainWindow):
         right_layout.addLayout(zoom_box)
 
         # Nút hành động lớn
-        self.btn_print_now = QPushButton("🖨️ IN NHANH TỰ ĐỘNG (SILENT)")
-        self.btn_print_now.setFixedHeight(46)
+        self.btn_print_now = QPushButton("🖨️ IN NGAY (THEO CẤU HÌNH - TỰ ĐỘNG)")
+        self.btn_print_now.setFixedHeight(48)
         self.btn_print_now.setStyleSheet("""
             QPushButton { background-color: #059669; color: white; font-size: 12pt; font-weight: bold; border-radius: 6px; }
             QPushButton:hover { background-color: #047857; }
@@ -961,14 +1170,14 @@ class MainWindow(QMainWindow):
         self.btn_print_now.clicked.connect(self.execute_current_print)
         right_layout.addWidget(self.btn_print_now)
 
-        self.btn_print_windows = QPushButton("🖥️ MỞ CỬA SỔ IN WINDOWS (PRINT DIALOG)")
-        self.btn_print_windows.setFixedHeight(42)
-        self.btn_print_windows.setStyleSheet("""
-            QPushButton { background-color: #4f46e5; color: white; font-size: 11pt; font-weight: bold; border-radius: 6px; }
-            QPushButton:hover { background-color: #4338ca; }
+        self.btn_open_config_right = QPushButton("⚙️ THIẾT LẬP CẤU HÌNH IN (PREFERENCES)...")
+        self.btn_open_config_right.setFixedHeight(38)
+        self.btn_open_config_right.setStyleSheet("""
+            QPushButton { background-color: #0284c7; color: white; font-size: 10pt; font-weight: bold; border-radius: 6px; }
+            QPushButton:hover { background-color: #0369a1; }
         """)
-        self.btn_print_windows.clicked.connect(self.execute_windows_dialog_print)
-        right_layout.addWidget(self.btn_print_windows)
+        self.btn_open_config_right.clicked.connect(self.open_print_config_dialog)
+        right_layout.addWidget(self.btn_open_config_right)
 
         self.btn_save_only = QPushButton("💾 LƯU KHÔNG IN (GHI SỔ THỦ CÔNG)")
         self.btn_save_only.setFixedHeight(34)
@@ -1507,23 +1716,9 @@ class MainWindow(QMainWindow):
         return self.cb_printers.currentText()
 
     def open_selected_printer_properties(self, mode="preferences"):
-        """Mo hop thoai Driver Properties de nguoi dung cau hinh dap ghim (Finisher), khay giay, duc lo..."""
-        pname = self.get_selected_printer_name()
-        if not pname:
-            QMessageBox.warning(self, "Thông báo", "Vui lòng chọn một máy in trước!")
-            return
-
-        if mode == "properties":
-            ok = open_printer_device_settings_dialog(pname)
-            desc = "Thuộc tính thiết bị (Printer Properties)"
-        else:
-            ok = open_printer_preferences_dialog(pname)
-            desc = "Tùy chọn in (Printing Preferences - Dập ghim, khay giấy)"
-
-        if ok:
-            self.status_bar_label.setText(f"💡 Đang mở {desc} của máy in: {pname}")
-        else:
-            QMessageBox.critical(self, "Lỗi", f"Không thể mở cửa sổ cấu hình máy in cho '{pname}'.")
+        """Chuyển tiếp trực tiếp sang bảng Thiết lập cấu hình in chi tiết (PrintConfigDialog)
+        Loại bỏ hoàn toàn cửa sổ pop-up của Windows theo yêu cầu."""
+        self.open_print_config_dialog()
 
     def refresh_printers_dropdown(self):
         """Quet lai danh sach may in tren Windows"""
@@ -1788,27 +1983,198 @@ class MainWindow(QMainWindow):
             except Exception as e:
                 QMessageBox.critical(self, "Lỗi", f"Không thể tạo file mẫu: {e}")
 
+    def on_config_changed(self):
+        self.update_config_summary()
+        self.recalculate_cost()
+
+    def on_layout_mode_changed(self):
+        mode = self.cb_layout_mode.currentData()
+        if mode == "booklet":
+            # Booklet yeu cau 2 mat lat canh ngan
+            for i in range(self.cb_duplex.count()):
+                if self.cb_duplex.itemData(i) == 2:
+                    self.cb_duplex.setCurrentIndex(i)
+                    break
+        self.update_config_summary()
+        self.recalculate_cost()
+
+    def update_config_summary(self):
+        if not hasattr(self, 'lbl_config_summary'):
+            return
+        orig = self.cb_orig_paper.currentData() if hasattr(self, 'cb_orig_paper') else 'auto'
+        orig_txt = orig if orig != "auto" else "Auto"
+        target_txt = self.cb_paper.currentText() if hasattr(self, 'cb_paper') else 'A4'
+        color_val = self.cb_color.currentData() if hasattr(self, 'cb_color') else 0
+        color_txt = "Màu" if color_val == 1 else "Đen trắng"
+        duplex_val = self.cb_duplex.currentData() if hasattr(self, 'cb_duplex') else 1
+        duplex_txt = "2 mặt (dài)" if duplex_val == 1 else ("2 mặt (ngắn)" if duplex_val == 2 else "1 mặt")
+        layout_val = self.cb_layout_mode.currentData() if hasattr(self, 'cb_layout_mode') else 'standard'
+        layout_txt = "2-Up" if layout_val == "2up" else ("Booklet" if layout_val == "booklet" else "Chuẩn")
+        staple_val = self.cb_staple.currentData() if hasattr(self, 'cb_staple') else 0
+        staple_txt = "1 ghim góc" if staple_val == 1 else ("2 ghim gáy" if staple_val == 2 else ("Ghim giữa" if staple_val == 3 else "Không ghim"))
+        cover_val = self.cb_cover.currentData() if hasattr(self, 'cb_cover') else 0
+        cover_txt = "Bìa Tray 2" if cover_val in (1, 2) else "Không bìa"
+
+        summary = f"🏷️ Cấu hình: {orig_txt} → {target_txt} | {duplex_txt} | {color_txt} | Bố cục: {layout_txt} | {staple_txt} | {cover_txt}"
+        self.lbl_config_summary.setText(summary)
+
+    def apply_quick_preset(self, preset_name: str):
+        """Ap dung nhanh mot mau cau hinh bang 1 cu click chuot"""
+        presets = get_presets()
+        target_preset = None
+        for p in presets:
+            if p['name'] == preset_name or preset_name in p['name']:
+                target_preset = p
+                break
+        if target_preset:
+            self.apply_preset_data(target_preset)
+            # Cap nhat dropdown
+            for i in range(self.cb_presets.count()):
+                p = self.cb_presets.itemData(i)
+                if p and p.get('name') == target_preset['name']:
+                    self.cb_presets.blockSignals(True)
+                    self.cb_presets.setCurrentIndex(i)
+                    self.cb_presets.blockSignals(False)
+                    break
+            self.status_bar_label.setText(f"✅ Đã áp dụng mẫu cấu hình: '{target_preset['name']}'")
+        else:
+            QMessageBox.information(self, "Thông báo", f"Không tìm thấy mẫu cấu hình '{preset_name}'. Bạn có thể mở '⚙️ Thiết lập chi tiết' để tạo mẫu.")
+
     def apply_preset(self, index):
         preset = self.cb_presets.itemData(index)
         if not preset:
             return
-        # Set paper
-        paper_idx = self.cb_paper.findText(preset.get('paper', 'A4'))
+        self.apply_preset_data(preset)
+
+    def apply_preset_data(self, preset: dict):
+        if not preset:
+            return
+        # 1. Kho in
+        orig_paper = preset.get('original_paper', 'auto')
+        idx_op = self.cb_orig_paper.findData(orig_paper)
+        if idx_op >= 0:
+            self.cb_orig_paper.setCurrentIndex(idx_op)
+
+        paper = preset.get('paper', 'A4')
+        paper_idx = self.cb_paper.findText(paper)
         if paper_idx >= 0:
             self.cb_paper.setCurrentIndex(paper_idx)
-        # Set duplex
-        duplex_val = preset.get('duplex', 1)
-        for i in range(self.cb_duplex.count()):
-            if self.cb_duplex.itemData(i) == duplex_val:
-                self.cb_duplex.setCurrentIndex(i)
-                break
-        # Set color
+
+        self.chk_fit_paper.setChecked(bool(preset.get('fit_to_paper', 1)))
+
+        # 2. Mau sac
         color_val = preset.get('color', 0)
         for i in range(self.cb_color.count()):
             if self.cb_color.itemData(i) == color_val:
                 self.cb_color.setCurrentIndex(i)
                 break
+
+        # 3. So mat in
+        duplex_val = preset.get('duplex', 1)
+        for i in range(self.cb_duplex.count()):
+            if self.cb_duplex.itemData(i) == duplex_val:
+                self.cb_duplex.setCurrentIndex(i)
+                break
+
+        # 4. Bo cuc
+        layout_mode = preset.get('layout_mode', 'standard')
+        if preset.get('is_booklet') or duplex_val == 3:
+            layout_mode = 'booklet'
+        for i in range(self.cb_layout_mode.count()):
+            if self.cb_layout_mode.itemData(i) == layout_mode:
+                self.cb_layout_mode.setCurrentIndex(i)
+                break
+
+        # 5. Ghim
+        staple_val = preset.get('staple', 0)
+        for i in range(self.cb_staple.count()):
+            if self.cb_staple.itemData(i) == staple_val:
+                self.cb_staple.setCurrentIndex(i)
+                break
+
+        # 6. Bia Khay 2
+        cover_val = preset.get('cover_mode', 0)
+        for i in range(self.cb_cover.count()):
+            if self.cb_cover.itemData(i) == cover_val:
+                self.cb_cover.setCurrentIndex(i)
+                break
+
+        # Khay giay
+        tray_val = preset.get('tray', 'auto')
+        for i in range(self.cb_tray.count()):
+            if self.cb_tray.itemData(i) == tray_val:
+                self.cb_tray.setCurrentIndex(i)
+                break
+
+        if 'copies' in preset and preset['copies']:
+            self.sp_copies.setValue(max(1, preset['copies']))
+
+        self.update_config_summary()
         self.recalculate_cost()
+
+    def open_print_config_dialog(self):
+        """Mo bang thiet lap cau hinh in chuyen nghiep y nhu Windows Printing Preferences"""
+        current_cfg = {
+            "original_paper": self.cb_orig_paper.currentData(),
+            "paper": self.cb_paper.currentText(),
+            "fit_to_paper": 1 if self.chk_fit_paper.isChecked() else 0,
+            "color": self.cb_color.currentData(),
+            "duplex": self.cb_duplex.currentData(),
+            "copies": self.sp_copies.value(),
+            "layout_mode": self.cb_layout_mode.currentData(),
+            "staple": self.cb_staple.currentData(),
+            "cover_mode": self.cb_cover.currentData(),
+            "tray": self.cb_tray.currentData(),
+        }
+        dlg = PrintConfigDialog(self, initial_config=current_cfg)
+        dlg.config_applied.connect(self.apply_preset_data)
+        if dlg.exec():
+            # Reload lai danh sach presets tren man hinh chinh
+            self.cb_presets.blockSignals(True)
+            self.cb_presets.clear()
+            self.cb_presets.addItem("-- Chọn mẫu cài sẵn --", None)
+            for pr in get_presets():
+                self.cb_presets.addItem(pr['name'], pr)
+            self.cb_presets.blockSignals(False)
+            self.recalculate_cost()
+
+    def save_current_as_preset_dialog(self):
+        """Luu nhanh toan bo thiet lap tren man hinh thanh mot mau moi"""
+        from PySide6.QtWidgets import QInputDialog
+        name, ok = QInputDialog.getText(
+            self, "Lưu cấu hình in hiện tại", "Nhập tên cho mẫu cấu hình mới:"
+        )
+        if ok and name.strip():
+            cfg = {
+                "name": name.strip(),
+                "original_paper": self.cb_orig_paper.currentData(),
+                "paper": self.cb_paper.currentText(),
+                "fit_to_paper": 1 if self.chk_fit_paper.isChecked() else 0,
+                "color": self.cb_color.currentData(),
+                "duplex": self.cb_duplex.currentData(),
+                "copies": self.sp_copies.value(),
+                "layout_mode": self.cb_layout_mode.currentData(),
+                "staple": self.cb_staple.currentData(),
+                "cover_mode": self.cb_cover.currentData(),
+                "tray": self.cb_tray.currentData(),
+            }
+            try:
+                preset_id = create_preset(cfg)
+                QMessageBox.information(self, "Thành công", f"Đã lưu thành công mẫu cấu hình:\n'{name.strip()}'")
+                self.cb_presets.blockSignals(True)
+                self.cb_presets.clear()
+                self.cb_presets.addItem("-- Chọn mẫu cài sẵn --", None)
+                for pr in get_presets():
+                    self.cb_presets.addItem(pr['name'], pr)
+                # Chon dung preset vua luu
+                for i in range(self.cb_presets.count()):
+                    item = self.cb_presets.itemData(i)
+                    if item and item.get('id') == preset_id:
+                        self.cb_presets.setCurrentIndex(i)
+                        break
+                self.cb_presets.blockSignals(False)
+            except Exception as e:
+                QMessageBox.critical(self, "Lỗi lưu mẫu", f"Không thể lưu mẫu cấu hình:\n{e}")
 
     # ==================== QUEUE MANAGEMENT ====================
     def choose_files_dialog(self):
@@ -1876,6 +2242,10 @@ class MainWindow(QMainWindow):
             self.current_pdf_for_preview = item.get('pdf_path')
             self.total_preview_pages = item.get('pages', 1)
             self.current_preview_page = 1
+            if self.current_pdf_for_preview and os.path.exists(self.current_pdf_for_preview):
+                detected = detect_pdf_paper_size(self.current_pdf_for_preview)
+                if hasattr(self, 'lbl_detected_paper'):
+                    self.lbl_detected_paper.setText(f"(Gốc: {detected})")
             self.update_preview()
             self.recalculate_cost()
 
@@ -1898,6 +2268,23 @@ class MainWindow(QMainWindow):
         if not self.current_queue:
             QMessageBox.warning(self, "Thông báo", "Hàng đợi đang trống!")
             return
+
+        cfg = {
+            "paper": self.cb_paper.currentText(),
+            "color": self.cb_color.currentData() if hasattr(self.cb_color, 'currentData') else self.cb_color.currentIndex(),
+            "duplex": self.cb_duplex.currentData() if hasattr(self.cb_duplex, 'currentData') else (self.cb_duplex.currentIndex() + 1),
+            "copies": self.sp_copies.value(),
+            "orig_paper": self.cb_orig_paper.currentData() if hasattr(self, 'cb_orig_paper') else "auto",
+            "fit_to_paper": self.chk_fit_paper.isChecked() if hasattr(self, 'chk_fit_paper') else True,
+            "layout_mode": self.cb_layout_mode.currentData() if hasattr(self, 'cb_layout_mode') else "standard",
+            "staple": self.cb_staple.currentData() if hasattr(self, 'cb_staple') else 0,
+            "cover_mode": self.cb_cover.currentData() if hasattr(self, 'cb_cover') else 0,
+            "tray": self.cb_tray.currentData() if hasattr(self, 'cb_tray') else "auto"
+        }
+        for item in self.current_queue:
+            item['config'] = cfg.copy()
+
+        self.recalculate_cost()
         QMessageBox.information(
             self, "Thành công",
             f"Đã lưu và áp dụng cấu hình in hiện tại cho toàn bộ {len(self.current_queue)} file trong hàng đợi!"
@@ -1984,8 +2371,11 @@ class MainWindow(QMainWindow):
         paper = self.cb_paper.currentText()
         duplex = self.cb_duplex.currentData()
         color = self.cb_color.currentData()
+        layout_mode = self.cb_layout_mode.currentData() if hasattr(self, 'cb_layout_mode') else "standard"
+        cover_mode = self.cb_cover.currentData() if hasattr(self, 'cb_cover') else 0
 
-        is_booklet = (duplex == 3)
+        is_booklet = (duplex == 3 or layout_mode == "booklet")
+        is_2up = (layout_mode == "2up")
 
         cost_info = calculate_print_cost(
             pages_count=actual_pages,
@@ -1993,7 +2383,9 @@ class MainWindow(QMainWindow):
             paper=paper,
             duplex=duplex,
             color=color,
-            is_booklet=is_booklet
+            is_booklet=is_booklet,
+            nup=2 if is_2up else 1,
+            cover_mode=cover_mode
         )
 
         self.lbl_unit_price.setText(f"{cost_info['unit_price']:,.0f} đ / {cost_info['unit_type']}")
@@ -2017,228 +2409,6 @@ class MainWindow(QMainWindow):
     def execute_current_print(self):
         self._process_job(mode="silent")
 
-    def execute_windows_dialog_print(self):
-        """
-        Mo hop thoai in goc cua Windows.
-        Sau khi nguoi dung bam IN tren cua so Windows:
-        1. Tu dong lay toan bo thuoc tinh in thuc te: May in, So ban in, Che do 2 mat, Mau sac, Kho giay, Khoang trang.
-        2. Cap nhat nguoc lai toan bo cac truong cau hinh tren giao dien chinh cua App de dong bo.
-        3. Tinh toan lai so to va thanh tien tu dong theo bang gia.
-        4. Thuc hien in qua may in, ghi so nhat ky SQLite va dong bo ngay lap tuc vao file Excel.
-        """
-        if self.selected_file_index < 0 or self.selected_file_index >= len(self.current_queue):
-            QMessageBox.warning(self, "Cảnh báo", "Vui lòng chọn một file trong hàng đợi trước!")
-            return
-
-        item = self.current_queue[self.selected_file_index]
-        if not item.get('convert_ok') or not item.get('pdf_path'):
-            QMessageBox.critical(self, "Lỗi chuyển đổi", f"File này chưa được chuyển đổi thành công:\n{item.get('convert_error')}")
-            return
-
-        req_data = self.cb_requesters.currentData()
-        if not req_data:
-            QMessageBox.warning(self, "Cảnh báo", "Vui lòng chọn Người yêu cầu (giáo viên hoặc lớp)!")
-            return
-
-        src_pdf = item.get('pdf_path')
-        total_pages = item.get('pages', 1)
-
-        # 1. Mo cua so in goc cua Windows (PrintDlgW)
-        from app.services.printer import show_native_windows_print_dialog, find_or_extract_sumatra, execute_sumatra_print, build_sumatra_print_settings
-        current_printer = self.get_selected_printer_name()
-        current_copies = self.sp_copies.value()
-        current_duplex = self.cb_duplex.currentData()
-        current_color = self.cb_color.currentData()
-        current_paper = self.cb_paper.currentText()
-
-        dlg_result = show_native_windows_print_dialog(
-            parent_hwnd=int(self.winId()),
-            current_printer=current_printer,
-            current_copies=current_copies,
-            current_duplex=current_duplex,
-            current_color=current_color,
-            current_paper=current_paper,
-            total_pages=total_pages
-        )
-
-        # Neu nguoi dung bam Cancel hoac dong cua so Windows -> Huy an toan
-        if dlg_result is None:
-            self.status_bar_label.setText("ℹ️ Người dùng đã hủy hoặc đóng cửa sổ in Windows.")
-            return
-
-        # 2. TRÍCH XUẤT CÁC THÔNG SỐ VỪA ĐƯỢC CHỌN TỪ WINDOWS
-        chosen_printer = dlg_result.get('printer_name') or current_printer
-        chosen_copies = max(1, dlg_result.get('copies', 1))
-        final_duplex = dlg_result.get('duplex', current_duplex)
-        final_color = dlg_result.get('color', current_color)
-        final_paper = dlg_result.get('paper', current_paper)
-        final_range = dlg_result.get('page_range', '')
-        is_booklet = (final_duplex == 3)
-
-        # 3. TỰ ĐỘNG ĐỒNG BỘ CẤU HÌNH NGƯỢC LẠI GIAO DIỆN CỦA APP
-        # Cap nhat May in
-        idx_pr = self.cb_printers.findText(chosen_printer)
-        if idx_pr >= 0:
-            self.cb_printers.setCurrentIndex(idx_pr)
-        else:
-            self.cb_printers.addItem(chosen_printer)
-            self.cb_printers.setCurrentText(chosen_printer)
-
-        # Cap nhat So ban in
-        self.sp_copies.setValue(chosen_copies)
-
-        # Cap nhat Kho giay
-        idx_paper = self.cb_paper.findText(final_paper)
-        if idx_paper >= 0:
-            self.cb_paper.setCurrentIndex(idx_paper)
-
-        # Cap nhat Che do in (Duplex)
-        idx_dup = self.cb_duplex.findData(final_duplex)
-        if idx_dup >= 0:
-            self.cb_duplex.setCurrentIndex(idx_dup)
-
-        # Cap nhat Mau sac
-        idx_col = self.cb_color.findData(final_color)
-        if idx_col >= 0:
-            self.cb_color.setCurrentIndex(idx_col)
-
-        # Cap nhat Khoang trang
-        self.txt_page_range.setText(final_range)
-
-        # 4. TÍNH TOÁN LẠI SỐ TRANG, SỐ TỜ VÀ THÀNH TIỀN TỰ ĐỘNG
-        if final_range:
-            selected_pages = parse_page_ranges(final_range, total_pages)
-            actual_pages_printed = len(selected_pages)
-        else:
-            selected_pages = list(range(1, total_pages + 1))
-            actual_pages_printed = total_pages
-
-        cost_info = calculate_print_cost(
-            pages_count=actual_pages_printed,
-            copies=chosen_copies,
-            paper=final_paper,
-            duplex=final_duplex,
-            color=final_color,
-            is_booklet=is_booklet
-        )
-
-        final_amount = cost_info['amount']
-        is_free = 1 if self.chk_free.isChecked() else 0
-        override_reason = self.txt_free_reason.text().strip()
-        amount_override = None
-
-        if is_free:
-            final_amount = 0.0
-        elif self.chk_override_amount.isChecked():
-            amount_override = float(self.sp_override_amount.value())
-            final_amount = amount_override
-
-        # Cap nhat tong ket thanh tien len giao dien
-        self.lbl_cost_summary.setText(f"Tổng: {cost_info['total_sheets']} tờ | {final_amount:,.0f} đ")
-        self.lbl_sheets_calc.setText(f"{cost_info['total_sheets']:,} tờ ({actual_pages_printed} trang x {chosen_copies} bản)")
-        self.lbl_calc_amount.setText(f"{final_amount:,.0f} đ")
-
-        # 5. XỬ LÝ FILE PDF CẦN IN (Cắt khoảng trang / Booklet nếu có)
-        ready_pdf = src_pdf
-        if final_range and len(selected_pages) < total_pages:
-            custom_range_pdf = os.path.splitext(src_pdf)[0] + "_range.pdf"
-            extract_pages_to_new_pdf(src_pdf, custom_range_pdf, selected_pages)
-            ready_pdf = custom_range_pdf
-
-        if is_booklet:
-            booklet_pdf = os.path.splitext(ready_pdf)[0] + "_booklet.pdf"
-            try:
-                create_booklet_pdf(ready_pdf, booklet_pdf, target_paper=final_paper)
-                ready_pdf = booklet_pdf
-                duplex_for_printer = 2
-            except Exception as b_err:
-                QMessageBox.critical(self, "Lỗi tạo Booklet", f"Không thể dàn trang Booklet: {b_err}")
-                return
-        else:
-            duplex_for_printer = final_duplex
-
-        # 6. LƯU BẢN SAO THEO MỤC 5.4
-        saved_orig, saved_pdf = organize_and_save_files(
-            original_file_path=item['original_path'],
-            converted_pdf_path=ready_pdf,
-            requester_type=req_data['type'],
-            requester_name=req_data['name'],
-            copies=chosen_copies,
-            title=item['file_name']
-        )
-
-        # 7. GHI NHẬT KÝ VÀO SQLITE & ĐỒNG BỘ VÀO EXCEL
-        job_data = {
-            "requester_id": req_data['id'],
-            "related_classes": self.txt_related_classes.text().strip(),
-            "title": item['file_name'],
-            "file_type": item['ext'].replace(".", ""),
-            "original_file_path": item['original_path'],
-            "pages": actual_pages_printed,
-            "page_range": final_range if final_range else "Toàn bộ",
-            "copies": chosen_copies,
-            "sheets": cost_info['total_sheets'],
-            "printer_name": chosen_printer,
-            "paper": final_paper,
-            "duplex": final_duplex,
-            "color": final_color,
-            "unit_price": cost_info['unit_price'],
-            "amount": final_amount,
-            "amount_override": amount_override,
-            "is_free": is_free,
-            "override_reason": override_reason,
-            "saved_path": saved_orig,
-            "pdf_path": saved_pdf,
-            "status": "printed",
-            "paid_status": "unpaid" if not is_free else "paid",
-            "note": self.txt_job_note.text().strip(),
-            "print_file_path": ready_pdf
-        }
-
-        job_id = create_print_job(job_data)
-        append_job_to_excel_async(job_id)
-        self.mark_history_and_reports_dirty()
-        self.update_recent_requester_buttons()
-
-        # 8. GỬI LỆNH IN QUA SUMATRAPDF (VỚI CÁC THIẾT LẬP THỰC TẾ TỪ WINDOWS)
-        sumatra_exe = find_or_extract_sumatra(get_setting("sumatra_path"))
-        settings_str = build_sumatra_print_settings(
-            copies=chosen_copies,
-            duplex=duplex_for_printer,
-            color=final_color,
-            paper=final_paper,
-            collate=True
-        )
-
-        self.status_bar_label.setText(f"⏳ Đang gửi file in tới máy in [{chosen_printer}]...")
-        QApplication.processEvents()
-
-        execute_sumatra_print(
-            sumatra_exe,
-            chosen_printer,
-            ready_pdf,
-            settings_str
-        )
-
-        # 9. THÔNG BÁO TỔNG KẾT
-        duplex_names = {0: "1 mặt", 1: "2 mặt (Lật cạnh dài)", 2: "2 mặt (Lật cạnh ngắn)", 3: "📖 In Booklet"}
-        color_name = "In màu" if final_color == 1 else "Đen trắng"
-
-        msg = (
-            f"🎉 ĐÃ IN THÀNH CÔNG VỚI THIẾT LẬP TỪ WINDOWS (Lượt #{job_id})!\n\n"
-            f"📋 THUỘC TÍNH IN THỰC TẾ TỪ CỬA SỔ WINDOWS:\n"
-            f"• Máy in đã chọn: {chosen_printer}\n"
-            f"• Số bản in (Copies): {chosen_copies} bản\n"
-            f"• Khổ giấy & Chế độ: {final_paper} | {duplex_names.get(final_duplex, '1 mặt')} | {color_name}\n"
-            f"• Số trang: {actual_pages_printed} trang ({final_range if final_range else 'Toàn bộ'})\n\n"
-            f"💰 KẾT QUẢ TÍNH TIỀN TỰ ĐỘNG:\n"
-            f"• Tổng số tờ giấy thực tế: {cost_info['total_sheets']} tờ\n"
-            f"• Đơn giá áp dụng: {cost_info['unit_price']:,.0f} đ\n"
-            f"• THÀNH TIỀN: {final_amount:,.0f} đ\n\n"
-            f"📁 Đã cập nhật cấu hình giao diện, ghi sổ nhật ký và đồng bộ vào file Excel!"
-        )
-        QMessageBox.information(self, "In thành công & Đã tính tiền", msg)
-
     def execute_save_only(self):
         self._process_job(mode="save_only")
 
@@ -2248,7 +2418,7 @@ class MainWindow(QMainWindow):
             return
 
         item = self.current_queue[self.selected_file_index]
-        if mode != "dialog" and (not item.get('convert_ok') or not item.get('pdf_path')):
+        if not item.get('convert_ok') or not item.get('pdf_path'):
             QMessageBox.critical(self, "Lỗi chuyển đổi", f"File này chưa được chuyển đổi thành công:\n{item.get('convert_error')}")
             return
 
@@ -2282,37 +2452,69 @@ class MainWindow(QMainWindow):
                 extract_pages_to_new_pdf(src_pdf, custom_range_pdf, selected_pages)
                 ready_pdf = custom_range_pdf
 
-        # 2. Xử lý in Booklet nếu người dùng chọn
+        # 2. Đọc các thông số cấu hình chi tiết (6 cấu hình cốt lõi)
+        printer_name = self.get_selected_printer_name()
         duplex_val = self.cb_duplex.currentData()
         paper = self.cb_paper.currentText()
         color = self.cb_color.currentData()
-        is_booklet = (duplex_val == 3)
+        layout_mode = self.cb_layout_mode.currentData() if hasattr(self, 'cb_layout_mode') else "standard"
+        staple_val = self.cb_staple.currentData() if hasattr(self, 'cb_staple') else 0
+        cover_val = self.cb_cover.currentData() if hasattr(self, 'cb_cover') else 0
+        tray_val = self.cb_tray.currentData() if hasattr(self, 'cb_tray') else "auto"
+        fit_paper = self.chk_fit_paper.isChecked() if hasattr(self, 'chk_fit_paper') else True
+        orig_paper = self.cb_orig_paper.currentData() if hasattr(self, 'cb_orig_paper') else "auto"
 
+        is_booklet = (duplex_val == 3 or layout_mode == "booklet")
+        is_2up = (layout_mode == "2up")
+
+        # 3. Xử lý dàn trang PDF theo bố cục (Booklet / 2-Up / Scale Fit)
         if is_booklet:
             if ready_pdf and os.path.exists(ready_pdf):
                 booklet_pdf = os.path.splitext(ready_pdf)[0] + "_booklet.pdf"
                 try:
                     create_booklet_pdf(ready_pdf, booklet_pdf, target_paper=paper)
                     ready_pdf = booklet_pdf
-                    # In booklet luon la 2 mat lat canh ngan (duplexshort)
-                    duplex_for_printer = 2
+                    duplex_for_printer = 2  # Duplex short cho booklet
                 except Exception as b_err:
                     QMessageBox.critical(self, "Lỗi tạo Booklet", f"Không thể dàn trang Booklet: {b_err}")
                     return
             else:
                 QMessageBox.critical(self, "Lỗi", "In Booklet yêu cầu file cần được chuyển đổi qua PDF để dàn trang.")
                 return
+        elif is_2up:
+            if ready_pdf and os.path.exists(ready_pdf):
+                two_up_pdf = os.path.splitext(ready_pdf)[0] + "_2up.pdf"
+                try:
+                    create_2up_pdf(ready_pdf, two_up_pdf, target_paper=paper)
+                    ready_pdf = two_up_pdf
+                    duplex_for_printer = duplex_val
+                except Exception as t_err:
+                    QMessageBox.critical(self, "Lỗi tạo 2-Up", f"Không thể ghép 2 trang vào 1 mặt: {t_err}")
+                    return
+            else:
+                QMessageBox.critical(self, "Lỗi", "In 2-Up yêu cầu file cần được chuyển đổi qua PDF.")
+                return
         else:
+            if fit_paper and ready_pdf and os.path.exists(ready_pdf):
+                # Co giãn vừa vặn khổ in ra
+                try:
+                    scaled_pdf = os.path.splitext(ready_pdf)[0] + f"_{paper.lower()}.pdf"
+                    scale_pdf_to_target_paper(ready_pdf, scaled_pdf, target_paper=paper)
+                    ready_pdf = scaled_pdf
+                except Exception as sc_err:
+                    logger.warning(f"Lỗi co giãn trang: {sc_err}")
             duplex_for_printer = duplex_val
 
-        # 3. Tính toán tiền và số tờ
+        # 4. Tính toán số tờ và thành tiền theo bảng giá
         cost_info = calculate_print_cost(
             pages_count=len(selected_pages),
             copies=copies,
             paper=paper,
             duplex=duplex_val,
             color=color,
-            is_booklet=is_booklet
+            is_booklet=is_booklet,
+            nup=2 if is_2up else 1,
+            cover_mode=cover_val
         )
 
         final_amount = cost_info['amount']
@@ -2326,7 +2528,11 @@ class MainWindow(QMainWindow):
             amount_override = float(self.sp_override_amount.value())
             final_amount = amount_override
 
-        # 4. Lưu bản sao theo Mục 5.4
+        # Cập nhật hiển thị số tờ và thành tiền
+        self.lbl_sheets_calc.setText(f"{cost_info['total_sheets']:,} tờ ({len(selected_pages)} trang x {copies} bản)")
+        self.lbl_calc_amount.setText(f"{final_amount:,.0f} đ")
+
+        # 5. Lưu bản sao theo Mục 5.4
         saved_orig, saved_pdf = organize_and_save_files(
             original_file_path=item['original_path'],
             converted_pdf_path=ready_pdf,
@@ -2336,9 +2542,7 @@ class MainWindow(QMainWindow):
             title=item['file_name']
         )
 
-        # 5. Ghi nhật ký vào SQLite trước
-        printer_name = self.get_selected_printer_name()
-
+        # 6. Ghi nhật ký vào SQLite & đồng bộ Excel
         job_data = {
             "requester_id": req_data['id'],
             "related_classes": self.txt_related_classes.text().strip(),
@@ -2346,7 +2550,7 @@ class MainWindow(QMainWindow):
             "file_type": item['ext'].replace(".", ""),
             "original_file_path": item['original_path'],
             "pages": len(selected_pages),
-            "page_range": range_str,
+            "page_range": range_str if range_str else "Toàn bộ",
             "copies": copies,
             "sheets": cost_info['total_sheets'],
             "printer_name": printer_name,
@@ -2363,76 +2567,106 @@ class MainWindow(QMainWindow):
             "status": "pending" if mode != "save_only" else "printed",
             "paid_status": "unpaid" if not is_free else "paid",
             "note": self.txt_job_note.text().strip(),
-            "print_file_path": ready_pdf
+            "print_file_path": ready_pdf,
+            "original_paper": orig_paper,
+            "layout_mode": layout_mode,
+            "staple": staple_val,
+            "cover_mode": cover_val
         }
 
         job_id = create_print_job(job_data)
         job_data['job_id'] = job_id
 
-        # 6. Nếu chỉ ghi sổ (không in qua máy)
+        # 7. Nếu chỉ ghi sổ (không in qua máy)
         if mode == "save_only":
             update_print_job_status(job_id, "printed")
             append_job_to_excel_async(job_id)
-            QMessageBox.information(self, "Thành công", f"Đã ghi sổ thủ công lượt in #{job_id} thành công!\nSố tờ: {cost_info['total_sheets']} | Thành tiền: {final_amount:,.0f} đ")
+            QMessageBox.information(
+                self, "Thành công",
+                f"Đã ghi sổ thủ công lượt in #{job_id} thành công!\nSố tờ: {cost_info['total_sheets']} | Thành tiền: {final_amount:,.0f} đ"
+            )
             self.mark_history_and_reports_dirty()
             return
 
-        # 7. Gửi lệnh in (ngầm qua SumatraPDF hoặc mở cửa sổ Windows)
+        # 8. Xử lý cấu hình in và gửi lệnh in (100% Silent, không bật bất kỳ cửa sổ Windows nào)
         from app.services.printer import find_or_extract_sumatra
         sumatra_exe = find_or_extract_sumatra(get_setting("sumatra_path"))
 
-        settings_str = build_sumatra_print_settings(
-            copies=copies,
-            duplex=duplex_for_printer,
-            color=color,
-            paper=paper,
-            collate=True
-        )
+        cover_info = None
+        if cover_val in (1, 2) and ready_pdf and os.path.exists(ready_pdf):
+            cov_p = os.path.splitext(ready_pdf)[0] + "_cover.pdf"
+            bod_p = os.path.splitext(ready_pdf)[0] + "_body.pdf"
+            c_pdf, b_pdf = split_cover_and_body_pdf(ready_pdf, cov_p, bod_p, cover_mode=cover_val)
+            tray2_bin = get_printer_tray_code(printer_name, "tray2")
+            body_bin = get_printer_tray_code(printer_name, tray_val)
+
+            c_settings = build_sumatra_print_settings(
+                copies=copies, duplex=0, color=color, paper=paper,
+                bin_name_or_code=tray2_bin, fit=True
+            )
+            b_settings = build_sumatra_print_settings(
+                copies=copies, duplex=duplex_for_printer, color=color, paper=paper,
+                bin_name_or_code=body_bin, fit=True
+            )
+            cover_info = {
+                "cover_pdf": c_pdf,
+                "cover_settings": c_settings,
+                "body_pdf": b_pdf,
+                "body_settings": b_settings
+            }
+            settings_str = b_settings
+        else:
+            bin_code = get_printer_tray_code(printer_name, tray_val)
+            settings_str = build_sumatra_print_settings(
+                copies=copies,
+                duplex=duplex_for_printer,
+                color=color,
+                paper=paper,
+                bin_name_or_code=bin_code,
+                fit=True
+            )
+
+        # Áp dụng DEVMODE dự phòng cho máy in
+        try:
+            apply_devmode_settings(
+                printer_name=printer_name,
+                duplex=duplex_for_printer,
+                color=color,
+                paper=paper,
+                tray_code=get_printer_tray_code(printer_name, tray_val)
+            )
+        except Exception:
+            pass
 
         self.btn_print_now.setEnabled(False)
-        self.btn_print_windows.setEnabled(False)
-        if mode == "dialog":
-            self.btn_print_windows.setText("Đang mở cửa sổ in Windows...")
-        else:
-            self.btn_print_now.setText("Đang gửi lệnh in tới máy in...")
+        self.btn_print_now.setText("⏳ Đang gửi file tới máy in...")
+        self.status_bar_label.setText(f"⏳ Đang gửi file in tới máy in [{printer_name}]...")
 
-        self.worker = BackgroundPrintWorker(job_data, sumatra_exe, settings_str, print_mode=mode)
+        self.worker = BackgroundPrintWorker(job_data, sumatra_exe, settings_str, print_mode="silent", cover_info=cover_info)
         self.worker.finished_signal.connect(self.on_print_job_finished)
         self.worker.start()
 
     def on_print_job_finished(self, data):
         self.btn_print_now.setEnabled(True)
-        self.btn_print_now.setText("🖨️ IN NHANH TỰ ĐỘNG (SILENT)")
-        self.btn_print_windows.setEnabled(True)
-        self.btn_print_windows.setText("🖥️ MỞ CỬA SỔ IN WINDOWS (PRINT DIALOG)")
+        self.btn_print_now.setText("🖨️ IN NGAY (THEO CẤU HÌNH - TỰ ĐỘNG)")
         job_id = data.get("job_id")
         res = data.get("result", {})
-        mode = data.get("mode", "silent")
 
         if res.get("success"):
             update_print_job_status(job_id, "printed")
             append_job_to_excel_async(job_id)
-            if mode == "dialog":
-                QMessageBox.information(
-                    self, "Hoàn thành",
-                    f"Đã xử lý in qua cửa sổ Windows cho lượt #{job_id}!\n"
-                    f"- Bản sao file đã lưu vào thư mục có tổ chức\n"
-                    f"- Đã ghi nhật ký và đồng bộ Excel."
-                )
-            else:
-                QMessageBox.information(
-                    self, "In thành công",
-                    f"Đã gửi lệnh in #{job_id} tới máy in thành công!\n"
-                    f"- Bản sao file đã lưu vào thư mục có tổ chức\n"
-                    f"- Đã ghi nhật ký và đồng bộ Excel."
-                )
+            QMessageBox.information(
+                self, "In thành công",
+                f"Đã gửi lệnh in #{job_id} tới máy in thành công!\n"
+                f"- Bản sao file đã lưu vào thư mục có tổ chức\n"
+                f"- Đã ghi nhật ký và đồng bộ Excel."
+            )
         else:
-            if res.get("cancelled"):
-                update_print_job_status(job_id, "cancelled", res.get("error"))
-                QMessageBox.information(self, "Thông báo", "Bạn đã đóng hoặc hủy thao tác trong cửa sổ in.")
-            else:
-                update_print_job_status(job_id, "error", res.get("error"))
-                QMessageBox.critical(self, "Lỗi in", f"Lỗi gửi lệnh in #{job_id}:\n{res.get('error')}\n(Bản ghi vẫn được lưu trong lịch sử để bạn thử lại)")
+            update_print_job_status(job_id, "error", res.get("error"))
+            QMessageBox.critical(
+                self, "Lỗi in",
+                f"Lỗi gửi lệnh in #{job_id}:\n{res.get('error')}\n(Bản ghi vẫn được lưu trong lịch sử để bạn thử lại)"
+            )
 
         self.mark_history_and_reports_dirty()
         self.update_recent_requester_buttons()
@@ -2491,11 +2725,17 @@ class MainWindow(QMainWindow):
         self.btn_batch_print_all.setEnabled(False)
         self.btn_batch_print_all.setText("Đang in hàng loạt...")
         self.btn_print_now.setEnabled(False)
-        self.btn_print_windows.setEnabled(False)
 
         self.progress_queue.setVisible(True)
         self.progress_queue.setMaximum(len(valid_items))
         self.progress_queue.setValue(0)
+
+        orig_paper = self.cb_orig_paper.currentData() if hasattr(self, 'cb_orig_paper') else "auto"
+        fit_to_paper = self.chk_fit_paper.isChecked() if hasattr(self, 'chk_fit_paper') else True
+        layout_mode = self.cb_layout_mode.currentData() if hasattr(self, 'cb_layout_mode') else "standard"
+        staple = self.cb_staple.currentData() if hasattr(self, 'cb_staple') else 0
+        cover_mode = self.cb_cover.currentData() if hasattr(self, 'cb_cover') else 0
+        tray = self.cb_tray.currentData() if hasattr(self, 'cb_tray') else "auto"
 
         sumatra_exe = find_or_extract_sumatra(get_setting("sumatra_path"))
         job_configs = {
@@ -2506,7 +2746,13 @@ class MainWindow(QMainWindow):
             "color": color,
             "copies": copies,
             "printer_name": printer_name,
-            "note": self.txt_job_note.text().strip()
+            "note": self.txt_job_note.text().strip(),
+            "original_paper": orig_paper,
+            "fit_to_paper": fit_to_paper,
+            "layout_mode": layout_mode,
+            "staple": staple,
+            "cover_mode": cover_mode,
+            "tray": tray
         }
 
         self.batch_worker = BatchPrintWorker(valid_items, job_configs, sumatra_exe)
@@ -2532,7 +2778,6 @@ class MainWindow(QMainWindow):
         self.btn_batch_print_all.setEnabled(True)
         self.btn_batch_print_all.setText("🚀 IN TẤT CẢ FILE TRONG HÀNG ĐỢI (BATCH)")
         self.btn_print_now.setEnabled(True)
-        self.btn_print_windows.setEnabled(True)
         self.progress_queue.setVisible(False)
         self.status_bar_label.setText(f"Hoàn thành in hàng loạt {summary['success']}/{summary['total']} file.")
 

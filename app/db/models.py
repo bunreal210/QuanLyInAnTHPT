@@ -295,6 +295,75 @@ def get_presets() -> list:
     finally:
         conn.close()
 
+def get_preset_by_id(preset_id: int) -> Optional[dict]:
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM presets WHERE id = ?", (preset_id,))
+        row = cur.fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+def get_preset_by_name(name: str) -> Optional[dict]:
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM presets WHERE name = ?", (name,))
+        row = cur.fetchone()
+        return dict(row) if row else None
+    finally:
+        conn.close()
+
+def create_preset(data: dict) -> int:
+    """Tao mot mau cau hinh in moi"""
+    conn = get_connection()
+    try:
+        with conn:
+            cur = conn.cursor()
+            cols = [
+                'name', 'printer_id', 'original_paper', 'paper', 'fit_to_paper',
+                'duplex', 'color', 'layout_mode', 'staple', 'cover_mode',
+                'tray', 'copies', 'orientation', 'note'
+            ]
+            valid_cols = [c for c in cols if c in data]
+            placeholders = ", ".join(["?"] * len(valid_cols))
+            col_names = ", ".join(valid_cols)
+            values = [data[c] for c in valid_cols]
+            query = f"INSERT INTO presets ({col_names}) VALUES ({placeholders})"
+            cur.execute(query, values)
+            return cur.lastrowid
+    finally:
+        conn.close()
+
+def update_preset(preset_id: int, data: dict):
+    """Cap nhat mau cau hinh in"""
+    conn = get_connection()
+    try:
+        with conn:
+            cur = conn.cursor()
+            cols = [
+                'name', 'printer_id', 'original_paper', 'paper', 'fit_to_paper',
+                'duplex', 'color', 'layout_mode', 'staple', 'cover_mode',
+                'tray', 'copies', 'orientation', 'note'
+            ]
+            valid_cols = [c for c in cols if c in data]
+            set_clause = ", ".join([f"{c} = ?" for c in valid_cols])
+            values = [data[c] for c in valid_cols] + [preset_id]
+            query = f"UPDATE presets SET {set_clause} WHERE id = ?"
+            cur.execute(query, values)
+    finally:
+        conn.close()
+
+def delete_preset(preset_id: int):
+    """Xoa mau cau hinh in"""
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute("DELETE FROM presets WHERE id = ?", (preset_id,))
+    finally:
+        conn.close()
+
 # ==================== PRINT JOBS ====================
 def create_print_job(job_data: dict) -> int:
     """Tao mot ban ghi nhat ky in moi"""
@@ -308,7 +377,8 @@ def create_print_job(job_data: dict) -> int:
                 'file_type', 'original_file_path', 'pages', 'page_range', 'copies',
                 'sheets', 'printer_id', 'printer_name', 'paper', 'duplex', 'color',
                 'unit_price', 'amount', 'amount_override', 'is_free', 'override_reason',
-                'saved_path', 'pdf_path', 'status', 'error_message', 'paid_status', 'note'
+                'saved_path', 'pdf_path', 'status', 'error_message', 'paid_status', 'note',
+                'original_paper', 'layout_mode', 'staple', 'cover_mode'
             ]
             valid_cols = [c for c in columns if c in job_data]
             placeholders = ", ".join(["?"] * len(valid_cols))

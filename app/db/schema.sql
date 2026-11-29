@@ -47,9 +47,16 @@ CREATE TABLE IF NOT EXISTS presets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
     printer_id INTEGER,
-    paper TEXT NOT NULL DEFAULT 'A4',
-    duplex INTEGER NOT NULL DEFAULT 1,
-    color INTEGER NOT NULL DEFAULT 0,
+    original_paper TEXT NOT NULL DEFAULT 'auto', -- auto, A4, A3, A5, Letter
+    paper TEXT NOT NULL DEFAULT 'A4', -- kho giay in ra: A4, A3, A5, Letter
+    fit_to_paper INTEGER NOT NULL DEFAULT 1, -- 1: co gian vua kho giay, 0: giu nguyen 100%
+    duplex INTEGER NOT NULL DEFAULT 1, -- 0: 1 mat, 1: 2 mat lat dai, 2: 2 mat lat ngan
+    color INTEGER NOT NULL DEFAULT 0, -- 0: den trang, 1: in mau
+    layout_mode TEXT NOT NULL DEFAULT 'standard', -- 'standard' (1 trang/mat), '2up' (in 2 trang vao 1 mat), 'booklet' (dong sach gap doi)
+    staple INTEGER NOT NULL DEFAULT 0, -- 0: khong ghim, 1: 1 ghim goc, 2: 2 ghim gay, 3: ghim giua booklet
+    cover_mode INTEGER NOT NULL DEFAULT 0, -- 0: khong in bia, 1: bia truoc tu Khay 2, 2: ca bia truoc va sau tu Khay 2, 3: toan bo tu Khay 2
+    tray TEXT NOT NULL DEFAULT 'auto', -- 'auto', 'tray1', 'tray2', 'bypass'
+    copies INTEGER NOT NULL DEFAULT 1,
     orientation TEXT NOT NULL DEFAULT 'auto', -- auto, portrait, landscape
     note TEXT,
     FOREIGN KEY (printer_id) REFERENCES printers(id) ON DELETE SET NULL

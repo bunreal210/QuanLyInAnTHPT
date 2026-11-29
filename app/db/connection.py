@@ -166,6 +166,37 @@ def init_db():
                 conn.execute("ALTER TABLE requesters ADD COLUMN student_count INTEGER DEFAULT 0;")
                 logger.info("Da chay migration them cot student_count vao bang requesters.")
 
+            # Migration cho bang presets (ho tro 6 tinh nang cau hinh chuyen sau)
+            cur.execute("PRAGMA table_info(presets)")
+            p_cols = [col[1] for col in cur.fetchall()]
+            new_preset_cols = [
+                ("original_paper", "TEXT NOT NULL DEFAULT 'auto'"),
+                ("fit_to_paper", "INTEGER NOT NULL DEFAULT 1"),
+                ("layout_mode", "TEXT NOT NULL DEFAULT 'standard'"),
+                ("staple", "INTEGER NOT NULL DEFAULT 0"),
+                ("cover_mode", "INTEGER NOT NULL DEFAULT 0"),
+                ("tray", "TEXT NOT NULL DEFAULT 'auto'"),
+                ("copies", "INTEGER NOT NULL DEFAULT 1")
+            ]
+            for c_name, c_type in new_preset_cols:
+                if c_name not in p_cols:
+                    conn.execute(f"ALTER TABLE presets ADD COLUMN {c_name} {c_type};")
+                    logger.info(f"Da chay migration them cot {c_name} vao bang presets.")
+
+            # Migration cho bang print_jobs
+            cur.execute("PRAGMA table_info(print_jobs)")
+            pj_cols = [col[1] for col in cur.fetchall()]
+            new_pj_cols = [
+                ("original_paper", "TEXT DEFAULT 'auto'"),
+                ("layout_mode", "TEXT DEFAULT 'standard'"),
+                ("staple", "INTEGER DEFAULT 0"),
+                ("cover_mode", "INTEGER DEFAULT 0")
+            ]
+            for c_name, c_type in new_pj_cols:
+                if c_name not in pj_cols:
+                    conn.execute(f"ALTER TABLE print_jobs ADD COLUMN {c_name} {c_type};")
+                    logger.info(f"Da chay migration them cot {c_name} vao bang print_jobs.")
+
             # Indexes toi uu hieu nang cho Dashboard & Bao cao
             conn.execute("CREATE INDEX IF NOT EXISTS idx_print_jobs_dashboard ON print_jobs(status, paid_status, is_free);")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_print_jobs_created_status ON print_jobs(created_at, status);")
@@ -242,15 +273,22 @@ def _seed_default_data(conn):
         )
 
     # 4. Nap mau cau hinh in cai san (presets)
-    cursor.execute("SELECT COUNT(*) FROM presets")
-    if cursor.fetchone()[0] == 0:
-        default_presets = [
-            ("Đề kiểm tra chuẩn (A4, 2 mặt, Đen trắng)", None, 'A4', 1, 0, 'auto', "In đề thi / kiểm tra 2 mặt"),
-            ("Phiếu học tập (A4, 1 mặt, Đen trắng)", None, 'A4', 0, 0, 'auto', "Phiếu học tập hoặc đề 1 trang"),
-            ("Tài liệu A3 (A3, 2 mặt, Đen trắng)", None, 'A3', 1, 0, 'auto', "In giấy thi, tài liệu A3 gập đôi"),
-            ("Bìa màu / Tài liệu màu (A4, 1 mặt, Màu)", None, 'A4', 0, 1, 'auto', "In trang bìa hoặc phụ lục ảnh màu")
-        ]
-        cursor.executemany(
-            "INSERT INTO presets (name, printer_id, paper, duplex, color, orientation, note) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            default_presets
-        )
+    default_presets = [
+        ("📄 Đề thi A4 chuẩn (2 mặt, Đen trắng)", None, 'auto', 'A4', 1, 1, 0, 'standard', 0, 0, 'auto', 1, 'auto', "In đề thi / kiểm tra 2 mặt chuẩn A4"),
+        ("📖 Sách Booklet A4 (Gập đôi, Ghim giữa)", None, 'auto', 'A4', 1, 2, 0, 'booklet', 3, 0, 'auto', 1, 'auto', "Đóng sách Booklet A4 gập đôi ghim giữa"),
+        ("📖 Sách Booklet A3 (Khổ A3 gập đôi ra sách A4)", None, 'auto', 'A3', 1, 2, 0, 'booklet', 3, 0, 'auto', 1, 'auto', "Tài liệu A3 gập đôi thành sách A4"),
+        ("📑 In 2 trang vào 1 mặt (2-Up tiết kiệm giấy)", None, 'auto', 'A4', 1, 1, 0, '2up', 0, 0, 'auto', 1, 'auto', "Ghép 2 trang tài liệu lên 1 mặt giấy"),
+        ("📌 Đề thi A4 kèm 1 ghim góc", None, 'auto', 'A4', 1, 1, 0, 'standard', 1, 0, 'auto', 1, 'auto', "Đề thi nhiều trang dập 1 ghim góc trên trái"),
+        ("📌 Tài liệu dày kèm 2 ghim gáy", None, 'auto', 'A4', 1, 1, 0, 'standard', 2, 0, 'auto', 1, 'auto', "Tài liệu chuyên đề dập 2 ghim mép gáy"),
+        ("🎨 Bìa Khay 2 + Ruột 2 mặt (Giáo trình)", None, 'auto', 'A4', 1, 1, 0, 'standard', 0, 1, 'tray1', 1, 'auto', "Trang 1 lấy từ Khay 2 (giấy bìa), ruột in 2 mặt từ Khay 1"),
+        ("Phiếu học tập (A4, 1 mặt, Đen trắng)", None, 'auto', 'A4', 1, 0, 0, 'standard', 0, 0, 'auto', 1, 'auto', "Phiếu học tập hoặc đề 1 mặt đơn"),
+    ]
+    for p in default_presets:
+        cursor.execute("SELECT id FROM presets WHERE name = ?", (p[0],))
+        if not cursor.fetchone():
+            cursor.execute(
+                """INSERT INTO presets 
+                   (name, printer_id, original_paper, paper, fit_to_paper, duplex, color, layout_mode, staple, cover_mode, tray, copies, orientation, note) 
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                p
+            )
