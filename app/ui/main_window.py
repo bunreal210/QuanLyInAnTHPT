@@ -9,10 +9,8 @@ from PySide6.QtWidgets import (
     QHeaderView, QTabWidget, QSplitter, QFrame, QScrollArea, QAbstractItemView,
     QProgressBar, QDialog, QMenu
 )
-from PySide6.QtCore import Qt, QThread, Signal, QSize
+from PySide6.QtCore import Qt, QThread, Signal, QSize, QTimer
 from PySide6.QtGui import QFont, QIcon, QPixmap, QColor, QImage, QPainter
-from PySide6.QtPrintSupport import QPrintDialog, QPrinter
-import fitz
 import logging
 logger = logging.getLogger("print_manager.ui")
 
@@ -33,15 +31,10 @@ from app.ui.print_config_dialog import PrintConfigDialog
 from app.services.storage import organize_and_save_files
 from app.services.pricing import calculate_print_cost
 from app.services.excel_sync import export_full_excel, append_job_to_excel, append_job_to_excel_async
-from app.services.cloud_sync import (
-    get_cloud_sync_folder, set_cloud_sync_folder, sync_both_ways
-)
 from app.services.reports import (
     get_dashboard_summary, get_report_by_requesters, mark_jobs_as_paid,
     get_jobs_for_requester
 )
-from app.services.receipt import generate_receipt_pdf
-from app.services.backup import create_database_backup, restore_database_from_backup
 from app.db.connection import get_machine_name, get_connection
 from app.db.models import (
     get_requesters, search_requesters, get_recent_requester_ids, get_cached_requesters,
@@ -682,13 +675,14 @@ class MainWindow(QMainWindow):
         self.zoom_factor = 1.0
 
         # Co che Lazy Tab Loading de may yeu khoi dong sieu toc
+        self._built_tabs = {0}
         self._loaded_tabs = set()
         self._dirty_history = False
         self._dirty_reports = False
 
         self.setStyleSheet(MODERN_STYLE)
         self.init_ui()
-        self.load_initial_data()
+        QTimer.singleShot(0, self.load_initial_data)
 
     def init_ui(self):
         central_widget = QWidget()
@@ -703,34 +697,25 @@ class MainWindow(QMainWindow):
             QTabBar::tab:selected { background-color: #1a56db; color: white; }
         """)
 
-        # Tab 1: In ấn & Hàng đợi
+        # Tab 1: In ấn & Hàng đợi (luon khoi tao ngay)
         self.tab_print = QWidget()
         self.init_tab_print()
         self.tabs.addTab(self.tab_print, "🖨️ In ấn & Hàng đợi")
 
-        # Tab 2: Lịch sử in
+        # Cac tab phu: Tao placeholder rong, chi build giao dien khi nguoi dung bam vao (Lazy UI)
         self.tab_history = QWidget()
-        self.init_tab_history()
         self.tabs.addTab(self.tab_history, "📜 Lịch sử in")
 
-        # Tab 3: Báo cáo & Thu tiền
         self.tab_reports = QWidget()
-        self.init_tab_reports()
         self.tabs.addTab(self.tab_reports, "💰 Báo cáo & Thu tiền")
 
-        # Tab 4: Cấu hình Bảng giá tiền
         self.tab_pricing = QWidget()
-        self.init_tab_pricing()
         self.tabs.addTab(self.tab_pricing, "💲 Cấu hình Bảng giá")
 
-        # Tab 5: Đồng bộ 2 máy (Cloud Sync)
         self.tab_sync = QWidget()
-        self.init_tab_sync()
         self.tabs.addTab(self.tab_sync, "☁️ Đồng bộ 2 máy ở xa")
 
-        # Tab 6: Cài đặt & Danh mục
         self.tab_settings = QWidget()
-        self.init_tab_settings()
         self.tabs.addTab(self.tab_settings, "⚙️ Cài đặt & Danh mục")
 
         self.tabs.currentChanged.connect(self.on_tab_changed)
@@ -1428,6 +1413,7 @@ class MainWindow(QMainWindow):
         info_layout.addWidget(lbl_my_machine, 0, 1)
 
         info_layout.addWidget(QLabel("Thư mục đồng bộ đám mây:"), 1, 0)
+        from app.services.cloud_sync import get_cloud_sync_folder
         self.txt_cloud_folder = QLineEdit()
         self.txt_cloud_folder.setText(get_cloud_sync_folder())
         self.txt_cloud_folder.setPlaceholderText("Trỏ tới thư mục Google Drive hoặc OneDrive (vd: D:\\GoogleDrive\\InAn_DongBo)...")
@@ -1638,7 +1624,7 @@ class MainWindow(QMainWindow):
         lbl_unit.setStyleSheet("font-size: 11pt; color: #1e293b;")
         about_vbox.addWidget(lbl_unit)
 
-        lbl_version = QLabel("• <b>Phiên bản:</b> v1.0.0 (Bản chính thức)")
+        lbl_version = QLabel("• <b>Phiên bản:</b> v1.3.0 (Bản chính thức)")
         lbl_version.setStyleSheet("font-size: 10.5pt; color: #475569;")
         about_vbox.addWidget(lbl_version)
 
@@ -1653,7 +1639,20 @@ class MainWindow(QMainWindow):
 
     # ==================== DATA LOADING & LOGIC ====================
     def on_tab_changed(self, index):
-        """Lazy loading: Chi nap du lieu tab khi nguoi dung nhap vao, giup may yeu mo app duoi 0.3 giay"""
+        """Lazy loading: Chi build UI va nap du lieu tab khi nguoi dung nhap vao"""
+        if index not in self._built_tabs:
+            if index == 1:
+                self.init_tab_history()
+            elif index == 2:
+                self.init_tab_reports()
+            elif index == 3:
+                self.init_tab_pricing()
+            elif index == 4:
+                self.init_tab_sync()
+            elif index == 5:
+                self.init_tab_settings()
+            self._built_tabs.add(index)
+
         if index == 1 and (1 not in self._loaded_tabs or self._dirty_history):
             self.load_history_data()
             self._loaded_tabs.add(1)
@@ -2835,6 +2834,7 @@ class MainWindow(QMainWindow):
         receipt_path = os.path.join(receipt_dir, f"PhieuThu_{safe_name}_{date_str}.pdf")
 
         try:
+            from app.services.receipt import generate_receipt_pdf
             generate_receipt_pdf(
                 requester_name=req_name,
                 requester_type="teacher" if "giáo viên" in req_type.lower() else "class",
@@ -2855,6 +2855,7 @@ class MainWindow(QMainWindow):
 
     def backup_database_now(self):
         """Sao lưu CSDL SQLite 1 chạm an toàn"""
+        from app.services.backup import create_database_backup
         backup_dir = get_setting("backup_dir", os.path.join(get_setting("storage_dir", "D:\\DeDaIn"), "backups"))
         ok, res = create_database_backup(backup_dir)
         if ok:
@@ -2881,12 +2882,12 @@ class MainWindow(QMainWindow):
         if confirm != QMessageBox.Yes:
             return
 
+        from app.services.backup import restore_database_from_backup
         ok, msg = restore_database_from_backup(backup_file)
         if ok:
             QMessageBox.information(self, "Khôi phục thành công", msg)
             self.load_initial_data()
-            self.load_history_data()
-            self.load_report_data()
+            self.mark_history_and_reports_dirty()
         else:
             QMessageBox.critical(self, "Lỗi khôi phục", msg)
 
@@ -3068,19 +3069,20 @@ class MainWindow(QMainWindow):
             self.txt_cloud_folder.setText(f)
 
     def save_cloud_folder_setting(self):
+        from app.services.cloud_sync import set_cloud_sync_folder
         f = self.txt_cloud_folder.text().strip()
         set_cloud_sync_folder(f)
         QMessageBox.information(self, "Thành công", "Đã lưu đường dẫn thư mục đồng bộ đám mây!")
 
     def execute_cloud_sync(self):
+        from app.services.cloud_sync import sync_both_ways
         f = self.txt_cloud_folder.text().strip()
         self.txt_sync_log.append(f"\n[{datetime.datetime.now().strftime('%H:%M:%S')}] Bắt đầu đồng bộ 2 chiều...")
         ok, msg = sync_both_ways(f)
         self.txt_sync_log.append(msg)
         if ok:
             QMessageBox.information(self, "Đồng bộ đám mây", "Đồng bộ 2 chiều thành công!")
-            self.load_history_data()
-            self.load_report_data()
+            self.mark_history_and_reports_dirty()
         else:
             QMessageBox.warning(self, "Đồng bộ", msg)
 

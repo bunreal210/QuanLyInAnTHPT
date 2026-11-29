@@ -2,7 +2,7 @@
 ; Tac gia: Pham Cong Vinh - Truong THPT Bac Dong Quan
 
 #define MyAppName "Quản lý in ấn"
-#define MyAppVersion "1.0.0"
+#define MyAppVersion "1.3.0"
 #define MyAppPublisher "Phạm Công Vinh - Trường THPT Bắc Đông Quan"
 #define MyAppExeName "QuanLyInAn.exe"
 #define MyAppAssocName MyAppName + " File"
@@ -24,7 +24,7 @@ DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 ; Duong dan luu file cai dat dau ra
 OutputDir=release
-OutputBaseFilename=QuanLyInAn_Setup_v1.0.0
+OutputBaseFilename=QuanLyInAn_Setup_v{#MyAppVersion}
 SetupIconFile=app\resources\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 ; Nen du lieu toi da giup file cai dat cuc nhe

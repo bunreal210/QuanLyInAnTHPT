@@ -1,9 +1,6 @@
 import os
 import logging
 from typing import Tuple
-import openpyxl
-from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from openpyxl.utils import get_column_letter
 
 from app.db.connection import get_connection
 from app.db.models import get_setting, get_requesters, get_price
@@ -51,6 +48,10 @@ def export_full_excel(output_path: str = None) -> Tuple[bool, str]:
 
     if is_file_locked(output_path):
         return False, "File Excel đang được mở bởi Microsoft Excel hoặc chương trình khác. Vui lòng đóng file rồi thử lại."
+
+    import openpyxl
+    from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
+    from openpyxl.utils import get_column_letter
 
     wb = openpyxl.Workbook()
     # Xoa sheet default

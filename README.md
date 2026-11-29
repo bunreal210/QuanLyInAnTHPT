@@ -7,7 +7,7 @@
 - **Đơn vị:** Trường THPT Bắc Đông Quan
 - **Bản quyền:** © 2026 Phạm Công Vinh - Trường THPT Bắc Đông Quan. All rights reserved.
 
-[![GitHub release](https://img.shields.io/github/v/release/bunreal210/QuanLyInAnTHPT?color=blue&label=B%E1%BA%A3n%20ph%C3%A1t%20h%C3%A0nh)](https://github.com/bunreal210/QuanLyInAnTHPT/releases/tag/v1.0.0)
+[![GitHub release](https://img.shields.io/github/v/release/bunreal210/QuanLyInAnTHPT?color=blue&label=B%E1%BA%A3n%20ph%C3%A1t%20h%C3%A0nh)](https://github.com/bunreal210/QuanLyInAnTHPT/releases/tag/v1.3.0)
 [![Platform](https://img.shields.io/badge/N%E1%BB%81n%20t%E1%BA%A3ng-Windows%2010%20%2F%2011-0078D6?logo=windows)](https://github.com/bunreal210/QuanLyInAnTHPT)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python)](https://python.org)
 
@@ -33,9 +33,9 @@ Tại các trường THPT, giáo viên kiêm phụ trách in ấn mỗi ngày nh
 
 Người dùng có thể lựa chọn 1 trong các hình thức phù hợp:
 
-👉 **[Tải phần mềm tại mục GitHub Releases (v1.0.0)](https://github.com/bunreal210/QuanLyInAnTHPT/releases/tag/v1.0.0)**
+👉 **[Tải phần mềm tại mục GitHub Releases (v1.3.0)](https://github.com/bunreal210/QuanLyInAnTHPT/releases/tag/v1.3.0)**
 
-- 🌟 **`QuanLyInAn_Setup_v1.0.0.exe` (Khuyên dùng):** Trình cài đặt hoàn chỉnh tiêu chuẩn Windows (Setup Wizard).
+- 🌟 **`QuanLyInAn_Setup_v1.3.0.exe` (Khuyên dùng):** Trình cài đặt hoàn chỉnh tiêu chuẩn Windows (Setup Wizard).
   - Tự động tạo biểu tượng ngoài màn hình Desktop và trong Start Menu.
   - Tích hợp trình gỡ cài đặt sạch sẽ (Uninstaller) trong Windows Settings / Control Panel.
   - Tối ưu dung lượng tải về (~108 MB với nén LZMA2 Ultra), giải nén chạy tức thì < 1 giây, không bị giật lag hay giải nén tạm.

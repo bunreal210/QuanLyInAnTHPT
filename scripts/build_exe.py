@@ -107,7 +107,7 @@ def build():
     except Exception as e:
         print(f"[CANH BAO] Khong the tu dong tao trinh cai dat: {e}")
 
-    installer_file = os.path.join(release_dir, "QuanLyInAn_Setup_v1.0.0.exe")
+    installer_file = os.path.join(release_dir, "QuanLyInAn_Setup_v1.3.0.exe")
 
     print("\n" + "=" * 60)
     print("HOAN TAT DONG GOI TOAN BO UNG DUNG!")
