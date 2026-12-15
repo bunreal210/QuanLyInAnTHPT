@@ -80,6 +80,13 @@ def restore_database_from_backup(backup_path: str) -> Tuple[bool, str]:
         dest_conn.close()
 
         logger.info(f"Da khoi phuc CSDL thanh cong tu: {backup_path}")
+        try:
+            from app.db.connection import init_db
+            from app.db.models import invalidate_requesters_cache
+            init_db()
+            invalidate_requesters_cache()
+        except Exception as mig_err:
+            logger.warning(f"Luu y sau khoi phuc: {mig_err}")
         return True, f"Đã khôi phục thành công cơ sở dữ liệu từ: {os.path.basename(backup_path)}"
     except Exception as restore_err:
         logger.error(f"Loi khoi phuc CSDL: {restore_err}")

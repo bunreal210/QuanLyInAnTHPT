@@ -21,9 +21,12 @@ CREATE TABLE IF NOT EXISTS printers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     windows_name TEXT NOT NULL UNIQUE,
     display_name TEXT NOT NULL,
+    driver_name TEXT,
+    port_name TEXT,
     color_supported INTEGER NOT NULL DEFAULT 0,
     duplex_supported INTEGER NOT NULL DEFAULT 1,
     papers TEXT NOT NULL DEFAULT 'A4,A3', -- danh sach kho giay cach nhau boi dau phay
+    default_devmode_b64 TEXT,
     note TEXT,
     active INTEGER NOT NULL DEFAULT 1,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
@@ -47,8 +50,10 @@ CREATE TABLE IF NOT EXISTS presets (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE,
     printer_id INTEGER,
+    printer_name TEXT,
     original_paper TEXT NOT NULL DEFAULT 'auto', -- auto, A4, A3, A5, Letter
-    paper TEXT NOT NULL DEFAULT 'A4', -- kho giay in ra: A4, A3, A5, Letter
+    paper TEXT NOT NULL DEFAULT 'A4', -- kho giay in ra: A4, A3, A5, Letter...
+    paper_code INTEGER DEFAULT 0,
     fit_to_paper INTEGER NOT NULL DEFAULT 1, -- 1: co gian vua kho giay, 0: giu nguyen 100%
     duplex INTEGER NOT NULL DEFAULT 1, -- 0: 1 mat, 1: 2 mat lat dai, 2: 2 mat lat ngan
     color INTEGER NOT NULL DEFAULT 0, -- 0: den trang, 1: in mau
@@ -56,8 +61,16 @@ CREATE TABLE IF NOT EXISTS presets (
     staple INTEGER NOT NULL DEFAULT 0, -- 0: khong ghim, 1: 1 ghim goc, 2: 2 ghim gay, 3: ghim giua booklet
     cover_mode INTEGER NOT NULL DEFAULT 0, -- 0: khong in bia, 1: bia truoc tu Khay 2, 2: ca bia truoc va sau tu Khay 2, 3: toan bo tu Khay 2
     tray TEXT NOT NULL DEFAULT 'auto', -- 'auto', 'tray1', 'tray2', 'bypass'
+    tray_code INTEGER DEFAULT 0,
+    media_type INTEGER DEFAULT 0,
+    resolution_dpi INTEGER DEFAULT 0,
+    collate_copies INTEGER NOT NULL DEFAULT 1,
+    scale_mode TEXT NOT NULL DEFAULT 'fit',
+    scale_percent INTEGER NOT NULL DEFAULT 100,
     copies INTEGER NOT NULL DEFAULT 1,
     orientation TEXT NOT NULL DEFAULT 'auto', -- auto, portrait, landscape
+    devmode_b64 TEXT,
+    driver_summary TEXT,
     note TEXT,
     FOREIGN KEY (printer_id) REFERENCES printers(id) ON DELETE SET NULL
 );
@@ -79,9 +92,21 @@ CREATE TABLE IF NOT EXISTS print_jobs (
     sheets INTEGER NOT NULL DEFAULT 1, -- Tong so to giay thuc te su dung
     printer_id INTEGER,
     printer_name TEXT, -- Luu ten thuc te luc in phong khi sua danh muc
+    original_paper TEXT DEFAULT 'auto',
     paper TEXT NOT NULL DEFAULT 'A4',
     duplex INTEGER NOT NULL DEFAULT 1,
     color INTEGER NOT NULL DEFAULT 0,
+    layout_mode TEXT DEFAULT 'standard',
+    staple INTEGER DEFAULT 0,
+    cover_mode INTEGER DEFAULT 0,
+    tray TEXT DEFAULT 'auto',
+    media_type TEXT,
+    resolution_dpi INTEGER DEFAULT 0,
+    orientation TEXT DEFAULT 'auto',
+    collate_copies INTEGER DEFAULT 1,
+    scale_mode TEXT DEFAULT 'fit',
+    print_engine TEXT DEFAULT 'gdi',
+    driver_summary TEXT,
     unit_price REAL NOT NULL DEFAULT 0,
     amount REAL NOT NULL DEFAULT 0,
     amount_override REAL, -- Neu co sua tay thanh tien

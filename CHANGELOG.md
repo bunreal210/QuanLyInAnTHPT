@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.0.0] - 2026-12-15
+
+### Added
+- **Deep Windows Printer Driver Customization (`win_driver.py`):**
+  - Real-time hardware & driver capability discovery via Win32 `DeviceCapabilitiesW` and `GetPrinter` per installed printer (real Paper Sizes + codes, Paper Trays/Bins + codes, Media Types, DPI Resolutions, Duplex/Color/Staple/Collate/MaxCopies, live status).
+  - Full binary `DEVMODEW` management preserving 100% of vendor `dmDriverExtra` private data (Ricoh, Konica Minolta, Canon, HP, etc.) across UI overrides and SQLite presets (`devmode_b64`).
+  - 1-click native Windows **Printing Preferences** modal (`DocumentPropertiesW`) directly from the main screen and `PrintConfigDialog`, automatically syncing selected options back to UI & cost calculation.
+  - **Native Windows GDI PDF Print Engine (`print_pdf_via_gdi`):** Prints directly via `CreateDCW` + `StartDocW` + `StretchDIBits` with full validated `DEVMODE`, enforcing Finisher/Stapler/Punch/Fold/Trays/Media/DPI/Hardware-Copies, plus optional native Windows `PrintDlgW` (`Ctrl+P`) workflow and SumatraPDF fallback.
+- **UI & Operational Enhancements:**
+  - Live Driver Status strip, Media Type, Driver DPI, Orientation, Scale Mode (`fit`/`shrink`/`actual`/`custom`), Collate, Cancel Batch Print button, Browse buttons & Print Engine settings in Tab 6, Delete Teacher action, `"Toàn bộ"` filter in Reports, and multi-page Unicode PDF receipts.
+
+### Fixed
+- Fixed `save_general_settings()` `AttributeError` (`cb_cfg_unit`), lazy-tab `AttributeError` in `cancel_history_job()` / `mark_selected_requester_paid()`, stale requester cache on class student count updates, `on_recent_clicked()` missing entries, and `reprint_history_job()` missing config restoration.
+- Fixed `build_sumatra_print_settings()` `"nocolla"` typo -> `"nocollate"`, Ricoh/Konica tray bincode resolution, `parse_page_ranges_strict()` validation, EXIF-aware image-to-PDF conversion, Vietnamese `number_to_vietnamese_words()` formatting & Unicode TTF receipt pagination, Excel `SUMPRODUCT` exact class matching & `cancelled`/`error` exclusion, Cloud Sync natural-key requester mapping & status sync, and thread-safe Excel export locking.
+
+---
+
 ## [1.3.0] - 2026-11-29
 
 ### Added

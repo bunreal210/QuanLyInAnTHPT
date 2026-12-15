@@ -116,16 +116,22 @@ def get_database_path():
     _CURRENT_DB_PATH = default_path
     return _CURRENT_DB_PATH
 
-def set_database_path(new_path):
+def reset_database_path_cache():
+    """Dat lai cache duong dan database (huu ich khi test hoac doi DB)"""
+    global _CURRENT_DB_PATH
+    _CURRENT_DB_PATH = None
+
+def set_database_path(new_path, persist_config: bool = True):
     """Luu duong dan database moi (khi nguoi dung tro sang thu muc mang dung chung 2 may)"""
     global _CURRENT_DB_PATH
     dir_name = os.path.dirname(new_path)
     if dir_name:
         os.makedirs(dir_name, exist_ok=True)
     _CURRENT_DB_PATH = new_path
-    config_file = os.path.join(get_app_dir(), "local_config.txt")
-    with open(config_file, "w", encoding="utf-8") as f:
-        f.write(new_path)
+    if persist_config:
+        config_file = os.path.join(get_app_dir(), "local_config.txt")
+        with open(config_file, "w", encoding="utf-8") as f:
+            f.write(new_path)
     logger.info(f"Da chuyen duong dan database sang: {new_path}")
     init_db()
 
@@ -166,17 +172,40 @@ def init_db():
                 conn.execute("ALTER TABLE requesters ADD COLUMN student_count INTEGER DEFAULT 0;")
                 logger.info("Da chay migration them cot student_count vao bang requesters.")
 
-            # Migration cho bang presets (ho tro 6 tinh nang cau hinh chuyen sau)
+            # Migration cho bang printers
+            cur.execute("PRAGMA table_info(printers)")
+            pr_cols = [col[1] for col in cur.fetchall()]
+            new_printer_cols = [
+                ("driver_name", "TEXT"),
+                ("port_name", "TEXT"),
+                ("default_devmode_b64", "TEXT"),
+            ]
+            for c_name, c_type in new_printer_cols:
+                if c_name not in pr_cols:
+                    conn.execute(f"ALTER TABLE printers ADD COLUMN {c_name} {c_type};")
+                    logger.info(f"Da chay migration them cot {c_name} vao bang printers.")
+
+            # Migration cho bang presets (ho tro 6 tinh nang cau hinh chuyen sau & Driver DEVMODE)
             cur.execute("PRAGMA table_info(presets)")
             p_cols = [col[1] for col in cur.fetchall()]
             new_preset_cols = [
+                ("printer_name", "TEXT"),
                 ("original_paper", "TEXT NOT NULL DEFAULT 'auto'"),
+                ("paper_code", "INTEGER DEFAULT 0"),
                 ("fit_to_paper", "INTEGER NOT NULL DEFAULT 1"),
                 ("layout_mode", "TEXT NOT NULL DEFAULT 'standard'"),
                 ("staple", "INTEGER NOT NULL DEFAULT 0"),
                 ("cover_mode", "INTEGER NOT NULL DEFAULT 0"),
                 ("tray", "TEXT NOT NULL DEFAULT 'auto'"),
-                ("copies", "INTEGER NOT NULL DEFAULT 1")
+                ("tray_code", "INTEGER DEFAULT 0"),
+                ("media_type", "INTEGER DEFAULT 0"),
+                ("resolution_dpi", "INTEGER DEFAULT 0"),
+                ("collate_copies", "INTEGER NOT NULL DEFAULT 1"),
+                ("scale_mode", "TEXT NOT NULL DEFAULT 'fit'"),
+                ("scale_percent", "INTEGER NOT NULL DEFAULT 100"),
+                ("copies", "INTEGER NOT NULL DEFAULT 1"),
+                ("devmode_b64", "TEXT"),
+                ("driver_summary", "TEXT"),
             ]
             for c_name, c_type in new_preset_cols:
                 if c_name not in p_cols:
@@ -190,7 +219,15 @@ def init_db():
                 ("original_paper", "TEXT DEFAULT 'auto'"),
                 ("layout_mode", "TEXT DEFAULT 'standard'"),
                 ("staple", "INTEGER DEFAULT 0"),
-                ("cover_mode", "INTEGER DEFAULT 0")
+                ("cover_mode", "INTEGER DEFAULT 0"),
+                ("tray", "TEXT DEFAULT 'auto'"),
+                ("media_type", "TEXT"),
+                ("resolution_dpi", "INTEGER DEFAULT 0"),
+                ("orientation", "TEXT DEFAULT 'auto'"),
+                ("collate_copies", "INTEGER DEFAULT 1"),
+                ("scale_mode", "TEXT DEFAULT 'fit'"),
+                ("print_engine", "TEXT DEFAULT 'gdi'"),
+                ("driver_summary", "TEXT"),
             ]
             for c_name, c_type in new_pj_cols:
                 if c_name not in pj_cols:
@@ -238,7 +275,9 @@ def _seed_default_data(conn):
         ('sumatra_path', ''), # De trong de he thong tu dong nhan dien duong dan chinh xac theo runtime
         ('libreoffice_path', ''), # Tu do tim neu de trong
         ('backup_dir', os.path.join(APP_DIR, "backups")),
-        ('auto_backup_days', '30')
+        ('auto_backup_days', '30'),
+        ('print_engine', 'gdi'), # 'gdi' (Windows Driver GDI day du DEVMODE) hoac 'sumatra'
+        ('gdi_render_dpi', '300')
     ]
     for key, val in default_settings:
         cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, val))

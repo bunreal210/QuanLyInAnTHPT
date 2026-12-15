@@ -1,16 +1,19 @@
-import os
+import datetime
 import json
 import logging
-import datetime
-from typing import Dict, Any, List, Tuple
+import os
+from typing import Any, Dict, List, Tuple
+
 from app.db.connection import get_connection, get_machine_name
-from app.db.models import get_setting, set_setting
+from app.db.models import get_setting, invalidate_requesters_cache, set_setting
 
 logger = logging.getLogger("print_manager.cloud_sync")
+
 
 def get_cloud_sync_folder() -> str:
     """Lay thu muc dong bo dam may (Google Drive, OneDrive...) tu cai dat"""
     return get_setting("cloud_sync_folder", "")
+
 
 def set_cloud_sync_folder(folder_path: str):
     """Thiet lap thu muc dong bo dam may"""
@@ -18,9 +21,10 @@ def set_cloud_sync_folder(folder_path: str):
         set_setting("cloud_sync_folder", folder_path)
         logger.info(f"Da dat thu muc dong bo dam may: {folder_path}")
 
+
 def export_sync_package(cloud_dir: str = None) -> Tuple[bool, str]:
     """
-    Xuat tat ca cac ban ghi print_jobs, requesters, price_rules cua may nay
+    Xuat tat ca cac ban ghi print_jobs va requesters cua may nay
     thanh file JSON trong thu muc dam may de may kia nap vao.
     Ten file: sync_<machine_name>.json
     """
@@ -36,33 +40,25 @@ def export_sync_package(cloud_dir: str = None) -> Tuple[bool, str]:
     conn = get_connection()
     try:
         cur = conn.cursor()
-        # 1. Lay danh sach print_jobs cua may nay
         cur.execute("SELECT * FROM print_jobs WHERE machine_name = ?", (machine,))
         jobs = [dict(r) for r in cur.fetchall()]
 
-        # 2. Lay danh sach requesters
-        cur.execute("SELECT id, name, type, department, grade, note, active FROM requesters")
+        cur.execute("SELECT id, name, type, department, grade, student_count, note, active FROM requesters")
         requesters = [dict(r) for r in cur.fetchall()]
 
         data = {
-            "version": "1.0",
+            "version": "2.0",
             "machine_name": machine,
             "exported_at": datetime.datetime.now().isoformat(),
             "requesters": requesters,
             "jobs": jobs
         }
 
-        # Ghi tam ra file tmp truoc khi doi ten de tranh xung dot dong bo
         tmp_file = sync_file + ".tmp"
         with open(tmp_file, "w", encoding="utf-8") as f:
             json.dump(data, f, ensure_ascii=False, indent=2)
 
-        if os.path.exists(sync_file):
-            try:
-                os.remove(sync_file)
-            except Exception:
-                pass
-        os.rename(tmp_file, sync_file)
+        os.replace(tmp_file, sync_file)
 
         msg = f"Đã xuất {len(jobs)} bản ghi in từ máy [{machine}] sang đám mây."
         logger.info(msg)
@@ -73,9 +69,11 @@ def export_sync_package(cloud_dir: str = None) -> Tuple[bool, str]:
     finally:
         conn.close()
 
+
 def import_sync_packages(cloud_dir: str = None) -> Tuple[bool, str]:
     """
     Quet thu muc dam may, tim file sync cua CAC MAY KHAC va nap vao CSDL cua may nay.
+    Tu dong anh xa requester theo (name, type) de khong trung lap va cap nhat trang thai thanh toan/huy.
     """
     if not cloud_dir:
         cloud_dir = get_cloud_sync_folder()
@@ -86,7 +84,8 @@ def import_sync_packages(cloud_dir: str = None) -> Tuple[bool, str]:
     my_machine = get_machine_name()
     conn = get_connection()
     total_imported_jobs = 0
-    total_imported_reqs = 0
+    total_updated_jobs = 0
+    total_synced_reqs = 0
 
     try:
         for fname in os.listdir(cloud_dir):
@@ -105,44 +104,118 @@ def import_sync_packages(cloud_dir: str = None) -> Tuple[bool, str]:
 
                 with conn:
                     cur = conn.cursor()
-                    # 1. Dong bo Requesters (Giao vien, Lop)
-                    for r in requesters:
-                        cur.execute(
-                            "INSERT INTO requesters (name, type, department, grade, note, active) "
-                            "VALUES (?, ?, ?, ?, ?, ?) "
-                            "ON CONFLICT(id) DO UPDATE SET "
-                            "name = excluded.name, department = excluded.department, "
-                            "grade = excluded.grade, note = excluded.note, active = excluded.active",
-                            (r['name'], r['type'], r.get('department'), r.get('grade'), r.get('note', ''), r.get('active', 1))
-                        )
-                        total_imported_reqs += 1
 
-                    # 2. Dong bo Print Jobs (Kiem tra trung theo machine_name va id tren may do hoac title+created_at)
+                    # Build lookup of existing local requesters by normalized (name, type)
+                    cur.execute("SELECT id, name, type FROM requesters")
+                    local_lookup: Dict[Tuple[str, str], int] = {}
+                    for lr in cur.fetchall():
+                        key = (str(lr["name"]).strip().lower(), str(lr["type"]).strip().lower())
+                        local_lookup[key] = int(lr["id"])
+
+                    id_map: Dict[int, int] = {}
+                    for r in requesters:
+                        r_name = str(r.get("name") or "").strip()
+                        r_type = str(r.get("type") or "other").strip().lower()
+                        if not r_name:
+                            continue
+                        key = (r_name.lower(), r_type)
+                        remote_id = r.get("id")
+
+                        if key in local_lookup:
+                            local_id = local_lookup[key]
+                            cur.execute(
+                                "UPDATE requesters SET department = COALESCE(NULLIF(?, ''), department), "
+                                "grade = COALESCE(?, grade), "
+                                "student_count = CASE WHEN COALESCE(?, 0) > 0 THEN ? ELSE student_count END, "
+                                "note = CASE WHEN COALESCE(?, '') != '' THEN ? ELSE note END "
+                                "WHERE id = ?",
+                                (
+                                    r.get("department") or "",
+                                    r.get("grade"),
+                                    r.get("student_count", 0),
+                                    r.get("student_count", 0),
+                                    r.get("note") or "",
+                                    r.get("note") or "",
+                                    local_id,
+                                )
+                            )
+                        else:
+                            cur.execute(
+                                "INSERT INTO requesters (name, type, department, grade, student_count, note, active) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                                (
+                                    r_name,
+                                    r_type,
+                                    r.get("department"),
+                                    r.get("grade"),
+                                    int(r.get("student_count") or 0),
+                                    r.get("note", ""),
+                                    int(r.get("active", 1)),
+                                )
+                            )
+                            local_id = cur.lastrowid
+                            local_lookup[key] = local_id
+                            total_synced_reqs += 1
+
+                        if remote_id is not None:
+                            id_map[int(remote_id)] = local_id
+
+                    # Dong bo Print Jobs voi ID da anh xa chinh xac
                     for j in jobs:
+                        rem_req_id = j.get("requester_id")
+                        rem_payer_id = j.get("payer_id")
+                        local_req_id = id_map.get(int(rem_req_id)) if rem_req_id is not None else None
+                        local_payer_id = id_map.get(int(rem_payer_id)) if rem_payer_id is not None else None
+
                         cur.execute(
                             "SELECT id FROM print_jobs WHERE machine_name = ? AND title = ? AND created_at = ?",
-                            (source_machine, j.get('title'), j.get('created_at'))
+                            (source_machine, j.get("title"), j.get("created_at"))
                         )
-                        if not cur.fetchone():
+                        existing_job = cur.fetchone()
+                        if existing_job:
+                            cur.execute(
+                                "UPDATE print_jobs SET status = ?, paid_status = ?, paid_at = ?, note = ? WHERE id = ?",
+                                (
+                                    j.get("status", "printed"),
+                                    j.get("paid_status", "unpaid"),
+                                    j.get("paid_at"),
+                                    j.get("note"),
+                                    existing_job["id"],
+                                )
+                            )
+                            total_updated_jobs += 1
+                        else:
                             cur.execute(
                                 "INSERT INTO print_jobs (machine_name, requester_id, payer_id, related_classes, "
                                 "title, file_type, original_file_path, pages, page_range, copies, sheets, "
-                                "printer_name, paper, duplex, color, unit_price, amount, amount_override, "
-                                "is_free, override_reason, saved_path, pdf_path, status, paid_status, paid_at, note, created_at) "
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                "printer_name, original_paper, paper, duplex, color, layout_mode, staple, cover_mode, "
+                                "tray, media_type, resolution_dpi, orientation, collate_copies, scale_mode, print_engine, driver_summary, "
+                                "unit_price, amount, amount_override, is_free, override_reason, saved_path, pdf_path, "
+                                "status, error_message, paid_status, paid_at, note, created_at) "
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                 (
-                                    source_machine, j.get('requester_id'), j.get('payer_id'), j.get('related_classes'),
-                                    j.get('title'), j.get('file_type', 'pdf'), j.get('original_file_path'), j.get('pages', 1),
-                                    j.get('page_range'), j.get('copies', 1), j.get('sheets', 1), j.get('printer_name'),
-                                    j.get('paper', 'A4'), j.get('duplex', 1), j.get('color', 0), j.get('unit_price', 0),
-                                    j.get('amount', 0), j.get('amount_override'), j.get('is_free', 0), j.get('override_reason'),
-                                    j.get('saved_path'), j.get('pdf_path'), j.get('status', 'printed'), j.get('paid_status', 'unpaid'),
-                                    j.get('paid_at'), j.get('note'), j.get('created_at')
+                                    source_machine, local_req_id, local_payer_id, j.get("related_classes"),
+                                    j.get("title"), j.get("file_type", "pdf"), j.get("original_file_path"),
+                                    j.get("pages", 1), j.get("page_range"), j.get("copies", 1), j.get("sheets", 1),
+                                    j.get("printer_name"), j.get("original_paper", "auto"), j.get("paper", "A4"),
+                                    j.get("duplex", 1), j.get("color", 0), j.get("layout_mode", "standard"),
+                                    j.get("staple", 0), j.get("cover_mode", 0), j.get("tray", "auto"),
+                                    j.get("media_type"), j.get("resolution_dpi", 0), j.get("orientation", "auto"),
+                                    j.get("collate_copies", j.get("collate", 1)), j.get("scale_mode", "fit"), j.get("print_engine", "gdi"),
+                                    j.get("driver_summary"),
+                                    j.get("unit_price", 0), j.get("amount", 0), j.get("amount_override"),
+                                    j.get("is_free", 0), j.get("override_reason"), j.get("saved_path"), j.get("pdf_path"),
+                                    j.get("status", "printed"), j.get("error_message"), j.get("paid_status", "unpaid"),
+                                    j.get("paid_at"), j.get("note"), j.get("created_at")
                                 )
                             )
                             total_imported_jobs += 1
 
-        msg = f"Đồng bộ thành công! Đã nạp {total_imported_jobs} lượt in mới từ các máy ở xa."
+        invalidate_requesters_cache()
+        msg = (
+            f"Đồng bộ thành công! Đã nạp {total_imported_jobs} lượt in mới, "
+            f"cập nhật {total_updated_jobs} lượt in và đồng bộ {total_synced_reqs} danh mục mới."
+        )
         logger.info(msg)
         return True, msg
     except Exception as e:
@@ -150,6 +223,7 @@ def import_sync_packages(cloud_dir: str = None) -> Tuple[bool, str]:
         return False, f"Lỗi đồng bộ: {str(e)}"
     finally:
         conn.close()
+
 
 def sync_both_ways(cloud_dir: str = None) -> Tuple[bool, str]:
     """Thuc hien dong bo 2 chieu: Nhap du lieu moi ve truoc, sau do Xuat du lieu cua minh len"""

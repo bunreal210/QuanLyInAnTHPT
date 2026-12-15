@@ -2,7 +2,24 @@ import os
 import re
 import unicodedata
 from datetime import datetime
+from typing import Optional, List, Dict, Any
 from app.db.connection import get_connection, get_machine_name
+
+def normalize_paper_name(paper: str) -> str:
+    """Chuan hoa ten kho giay tu driver may in (vd: 'A4 (210 x 297 mm)' -> 'A4')"""
+    if not paper:
+        return "A4"
+    p = str(paper).strip().upper()
+    for std in ("A3", "A4", "A5", "B4", "B5", "LETTER", "LEGAL"):
+        if p == std or re.search(rf'\b{std}\b', p):
+            if std == "LETTER":
+                return "Letter"
+            if std == "LEGAL":
+                return "Legal"
+            return std
+    if "11" in p and "17" in p:
+        return "A3"
+    return str(paper).strip()
 
 def remove_accents(input_str: str) -> str:
     """Chuyen chuoi co dau thanh khong dau de tim kiem nhanh (vd: 'Nguyễn Thị Lan' -> 'nguyen thi lan')"""
@@ -129,14 +146,39 @@ def add_requester(name: str, req_type: str, department: str = None, grade: int =
     finally:
         conn.close()
 
-def update_requester(req_id: int, name: str, department: str = None, grade: int = None, note: str = "", active: int = 1):
+def update_requester(req_id: int, name: str, department: str = None, grade: int = None, note: str = "", active: int = 1, student_count: int = None):
     conn = get_connection()
     try:
         with conn:
-            conn.execute(
-                "UPDATE requesters SET name = ?, department = ?, grade = ?, note = ?, active = ? WHERE id = ?",
-                (name.strip(), department.strip() if department else None, grade, note, active, req_id)
-            )
+            if student_count is not None:
+                conn.execute(
+                    "UPDATE requesters SET name = ?, department = ?, grade = ?, note = ?, active = ?, student_count = ? WHERE id = ?",
+                    (name.strip(), department.strip() if department else None, grade, note, active, int(student_count), req_id)
+                )
+            else:
+                conn.execute(
+                    "UPDATE requesters SET name = ?, department = ?, grade = ?, note = ?, active = ? WHERE id = ?",
+                    (name.strip(), department.strip() if department else None, grade, note, active, req_id)
+                )
+            invalidate_requesters_cache()
+    finally:
+        conn.close()
+
+def update_class_student_count(class_id: int, count: int):
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute("UPDATE requesters SET student_count = ? WHERE id = ?", (int(count), class_id))
+            invalidate_requesters_cache()
+    finally:
+        conn.close()
+
+def delete_requester(req_id: int):
+    """Xoa mem nguoi yeu cau (active = 0) va lam moi cache"""
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute("UPDATE requesters SET active = 0 WHERE id = ?", (req_id,))
             invalidate_requesters_cache()
     finally:
         conn.close()
@@ -165,20 +207,33 @@ def get_printer_by_windows_name(win_name: str) -> dict:
     finally:
         conn.close()
 
-def save_or_update_printer(windows_name: str, display_name: str, color_supported: int, duplex_supported: int, papers: str = "A4,A3", note: str = ""):
+def save_or_update_printer(
+    windows_name: str,
+    display_name: str,
+    color_supported: int,
+    duplex_supported: int,
+    papers: str = "A4,A3",
+    note: str = "",
+    driver_name: str = "",
+    port_name: str = "",
+    default_devmode_b64: str = None
+):
     conn = get_connection()
     try:
         with conn:
             conn.execute(
-                "INSERT INTO printers (windows_name, display_name, color_supported, duplex_supported, papers, note) "
-                "VALUES (?, ?, ?, ?, ?, ?) "
+                "INSERT INTO printers (windows_name, display_name, driver_name, port_name, color_supported, duplex_supported, papers, default_devmode_b64, note) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(windows_name) DO UPDATE SET "
                 "display_name = excluded.display_name, "
+                "driver_name = CASE WHEN COALESCE(excluded.driver_name, '') != '' THEN excluded.driver_name ELSE printers.driver_name END, "
+                "port_name = CASE WHEN COALESCE(excluded.port_name, '') != '' THEN excluded.port_name ELSE printers.port_name END, "
                 "color_supported = excluded.color_supported, "
                 "duplex_supported = excluded.duplex_supported, "
                 "papers = excluded.papers, "
+                "default_devmode_b64 = COALESCE(excluded.default_devmode_b64, printers.default_devmode_b64), "
                 "note = excluded.note",
-                (windows_name, display_name, color_supported, duplex_supported, papers, note)
+                (windows_name, display_name, driver_name or None, port_name or None, color_supported, duplex_supported, papers, default_devmode_b64, note)
             )
     finally:
         conn.close()
@@ -251,37 +306,70 @@ def reset_default_prices():
         conn.close()
 
 # ==================== PRICING & PRESETS ====================
-def get_price(printer_id: int = None, paper: str = "A4", color: int = 0, duplex: int = 1) -> float:
+def get_price(printer_id: int = None, paper: str = "A4", color: int = 0, duplex: int = 1, unit_type: str = None) -> float:
     """Tra ve don gia (dong/to hoac dong/mat in) phu hop nhat"""
+    norm_paper = normalize_paper_name(paper)
+    target_unit = unit_type or get_setting("pricing_unit", "sheet")
     conn = get_connection()
     try:
         cur = conn.cursor()
-        # Tim quy tac gia cu the cho may in nay truoc
-        if printer_id:
+        candidate_papers = [norm_paper]
+        if norm_paper in ("A5", "Letter", "B5"):
+            candidate_papers.append("A4")
+        elif norm_paper in ("B4", "Legal"):
+            candidate_papers.append("A3")
+
+        for p_try in candidate_papers:
+            # 1. Tim theo printer_id + unit_type cu the
+            if printer_id:
+                cur.execute(
+                    "SELECT price_per_unit FROM price_rules "
+                    "WHERE printer_id = ? AND paper = ? AND color = ? AND duplex = ? AND unit_type = ? "
+                    "ORDER BY effective_from DESC, id DESC LIMIT 1",
+                    (printer_id, p_try, color, duplex, target_unit)
+                )
+                row = cur.fetchone()
+                if row:
+                    return float(row[0])
+
+                cur.execute(
+                    "SELECT price_per_unit FROM price_rules "
+                    "WHERE printer_id = ? AND paper = ? AND color = ? AND duplex = ? "
+                    "ORDER BY effective_from DESC, id DESC LIMIT 1",
+                    (printer_id, p_try, color, duplex)
+                )
+                row = cur.fetchone()
+                if row:
+                    return float(row[0])
+
+            # 2. Quy tac chung (printer_id IS NULL) uu tien dung unit_type
             cur.execute(
                 "SELECT price_per_unit FROM price_rules "
-                "WHERE printer_id = ? AND paper = ? AND color = ? AND duplex = ? "
-                "ORDER BY effective_from DESC LIMIT 1",
-                (printer_id, paper, color, duplex)
+                "WHERE printer_id IS NULL AND paper = ? AND color = ? AND duplex = ? AND unit_type = ? "
+                "ORDER BY effective_from DESC, id DESC LIMIT 1",
+                (p_try, color, duplex, target_unit)
             )
             row = cur.fetchone()
             if row:
                 return float(row[0])
 
-        # Neu khong co, tim quy tac ap dung chung (printer_id IS NULL)
-        cur.execute(
-            "SELECT price_per_unit FROM price_rules "
-            "WHERE printer_id IS NULL AND paper = ? AND color = ? AND duplex = ? "
-            "ORDER BY effective_from DESC LIMIT 1",
-            (paper, color, duplex)
-        )
-        row = cur.fetchone()
-        if row:
-            return float(row[0])
+            cur.execute(
+                "SELECT price_per_unit FROM price_rules "
+                "WHERE printer_id IS NULL AND paper = ? AND color = ? AND duplex = ? "
+                "ORDER BY effective_from DESC, id DESC LIMIT 1",
+                (p_try, color, duplex)
+            )
+            row = cur.fetchone()
+            if row:
+                return float(row[0])
 
         # Gia du phong mac dinh neu chua cau hinh
-        if paper == "A3":
+        if norm_paper in ("A3", "B4"):
+            if color:
+                return 3000.0 if duplex else 2000.0
             return 700.0 if duplex else 500.0
+        if color:
+            return 1500.0 if duplex else 1000.0
         return 350.0 if duplex else 250.0
     finally:
         conn.close()
@@ -321,15 +409,20 @@ def create_preset(data: dict) -> int:
     try:
         with conn:
             cur = conn.cursor()
+            payload = dict(data)
+            if "collate" in payload and "collate_copies" not in payload:
+                payload["collate_copies"] = payload["collate"]
             cols = [
-                'name', 'printer_id', 'original_paper', 'paper', 'fit_to_paper',
-                'duplex', 'color', 'layout_mode', 'staple', 'cover_mode',
-                'tray', 'copies', 'orientation', 'note'
+                'name', 'printer_id', 'printer_name', 'original_paper', 'paper', 'paper_code',
+                'fit_to_paper', 'duplex', 'color', 'layout_mode', 'staple', 'cover_mode',
+                'tray', 'tray_code', 'media_type', 'resolution_dpi', 'collate_copies',
+                'scale_mode', 'scale_percent', 'copies', 'orientation',
+                'devmode_b64', 'driver_summary', 'note'
             ]
-            valid_cols = [c for c in cols if c in data]
+            valid_cols = [c for c in cols if c in payload]
             placeholders = ", ".join(["?"] * len(valid_cols))
             col_names = ", ".join(valid_cols)
-            values = [data[c] for c in valid_cols]
+            values = [payload[c] for c in valid_cols]
             query = f"INSERT INTO presets ({col_names}) VALUES ({placeholders})"
             cur.execute(query, values)
             return cur.lastrowid
@@ -342,14 +435,19 @@ def update_preset(preset_id: int, data: dict):
     try:
         with conn:
             cur = conn.cursor()
+            payload = dict(data)
+            if "collate" in payload and "collate_copies" not in payload:
+                payload["collate_copies"] = payload["collate"]
             cols = [
-                'name', 'printer_id', 'original_paper', 'paper', 'fit_to_paper',
-                'duplex', 'color', 'layout_mode', 'staple', 'cover_mode',
-                'tray', 'copies', 'orientation', 'note'
+                'name', 'printer_id', 'printer_name', 'original_paper', 'paper', 'paper_code',
+                'fit_to_paper', 'duplex', 'color', 'layout_mode', 'staple', 'cover_mode',
+                'tray', 'tray_code', 'media_type', 'resolution_dpi', 'collate_copies',
+                'scale_mode', 'scale_percent', 'copies', 'orientation',
+                'devmode_b64', 'driver_summary', 'note'
             ]
-            valid_cols = [c for c in cols if c in data]
+            valid_cols = [c for c in cols if c in payload]
             set_clause = ", ".join([f"{c} = ?" for c in valid_cols])
-            values = [data[c] for c in valid_cols] + [preset_id]
+            values = [payload[c] for c in valid_cols] + [preset_id]
             query = f"UPDATE presets SET {set_clause} WHERE id = ?"
             cur.execute(query, values)
     finally:
@@ -371,19 +469,31 @@ def create_print_job(job_data: dict) -> int:
     try:
         with conn:
             cur = conn.cursor()
-            job_data['machine_name'] = get_machine_name()
+            data = dict(job_data)
+            data['machine_name'] = get_machine_name()
+            if "collate" in data and "collate_copies" not in data:
+                data["collate_copies"] = data["collate"]
+
+            if not data.get('printer_id') and data.get('printer_name'):
+                cur.execute("SELECT id FROM printers WHERE windows_name = ?", (data['printer_name'],))
+                prow = cur.fetchone()
+                if prow:
+                    data['printer_id'] = prow[0]
+
             columns = [
                 'machine_name', 'requester_id', 'payer_id', 'related_classes', 'title',
                 'file_type', 'original_file_path', 'pages', 'page_range', 'copies',
-                'sheets', 'printer_id', 'printer_name', 'paper', 'duplex', 'color',
+                'sheets', 'printer_id', 'printer_name', 'original_paper', 'paper',
+                'duplex', 'color', 'layout_mode', 'staple', 'cover_mode',
+                'tray', 'media_type', 'resolution_dpi', 'orientation', 'collate_copies',
+                'scale_mode', 'print_engine', 'driver_summary',
                 'unit_price', 'amount', 'amount_override', 'is_free', 'override_reason',
-                'saved_path', 'pdf_path', 'status', 'error_message', 'paid_status', 'note',
-                'original_paper', 'layout_mode', 'staple', 'cover_mode'
+                'saved_path', 'pdf_path', 'status', 'error_message', 'paid_status', 'note'
             ]
-            valid_cols = [c for c in columns if c in job_data]
+            valid_cols = [c for c in columns if c in data]
             placeholders = ", ".join(["?"] * len(valid_cols))
             col_names = ", ".join(valid_cols)
-            values = [job_data[c] for c in valid_cols]
+            values = [data[c] for c in valid_cols]
 
             query = f"INSERT INTO print_jobs ({col_names}) VALUES ({placeholders})"
             cur.execute(query, values)
@@ -392,6 +502,16 @@ def create_print_job(job_data: dict) -> int:
             # Cho vao hang doi dong bo Excel
             cur.execute("INSERT INTO sync_queue (job_id, operation, status) VALUES (?, 'insert', 'pending')", (job_id,))
             return job_id
+    finally:
+        conn.close()
+
+def get_print_job_by_id(job_id: int) -> Optional[dict]:
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT * FROM print_jobs WHERE id = ?", (job_id,))
+        row = cur.fetchone()
+        return dict(row) if row else None
     finally:
         conn.close()
 
@@ -405,6 +525,41 @@ def update_print_job_status(job_id: int, status: str, error_message: str = None)
             )
             # Cap nhat vao hang doi dong bo Excel
             conn.execute("INSERT INTO sync_queue (job_id, operation, status) VALUES (?, 'update', 'pending')", (job_id,))
+    finally:
+        conn.close()
+
+def mark_sync_queue_synced():
+    """Danh dau toan bo cac ban ghi cho dong bo Excel da hoan tat"""
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE sync_queue SET status = 'synced', synced_at = CURRENT_TIMESTAMP, error_message = NULL "
+                "WHERE status IN ('pending', 'failed')"
+            )
+    finally:
+        conn.close()
+
+def mark_sync_queue_failed(error_msg: str):
+    """Danh dau cac ban ghi dang cho bi loi khi dong bo Excel"""
+    conn = get_connection()
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE sync_queue SET status = 'failed', retries = retries + 1, error_message = ? "
+                "WHERE status = 'pending'",
+                (str(error_msg)[:500],)
+            )
+    finally:
+        conn.close()
+
+def get_pending_sync_count() -> int:
+    conn = get_connection()
+    try:
+        cur = conn.cursor()
+        cur.execute("SELECT COUNT(*) FROM sync_queue WHERE status IN ('pending', 'failed')")
+        row = cur.fetchone()
+        return int(row[0]) if row else 0
     finally:
         conn.close()
 

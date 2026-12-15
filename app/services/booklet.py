@@ -4,14 +4,33 @@ import logging
 from typing import Tuple, Optional
 import pymupdf  # PyMuPDF
 
+from app.db.models import normalize_paper_name
+
 logger = logging.getLogger("print_manager.booklet")
 
 PAPER_DIMENSIONS = {
     "A4": (595.0, 842.0),
     "A3": (842.0, 1191.0),
     "A5": (420.0, 595.0),
-    "LETTER": (612.0, 792.0)
+    "LETTER": (612.0, 792.0),
+    "LEGAL": (612.0, 1008.0),
+    "B4": (729.0, 1032.0),
+    "B5": (516.0, 729.0),
 }
+
+
+def _resolve_target_dimensions(target_paper: str = "A4", custom_size_pt: Optional[Tuple[float, float]] = None) -> Tuple[float, float]:
+    if custom_size_pt and custom_size_pt[0] > 50 and custom_size_pt[1] > 50:
+        w, h = float(custom_size_pt[0]), float(custom_size_pt[1])
+        return min(w, h), max(w, h)
+    paper_key = normalize_paper_name(target_paper).upper()
+    return PAPER_DIMENSIONS.get(paper_key, (595.0, 842.0))
+
+
+def _ensure_parent_dir(path: str):
+    parent = os.path.dirname(os.path.abspath(path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
 
 def detect_pdf_paper_size(input_pdf_path: str) -> str:
     """
@@ -36,22 +55,30 @@ def detect_pdf_paper_size(input_pdf_path: str) -> str:
             return "A5"
         elif 595 <= w <= 625 and 775 <= h <= 810:
             return "Letter"
+        elif 710 <= w <= 745 and 1015 <= h <= 1050:
+            return "B4"
+        elif 500 <= w <= 530 and 710 <= h <= 745:
+            return "B5"
         return f"{int(w)}x{int(h)}"
     except Exception as e:
         logger.warning(f"Loi doc kho giay PDF: {e}")
         return "A4"
 
-def scale_pdf_to_target_paper(input_pdf_path: str, output_pdf_path: str, target_paper: str = "A4") -> str:
+def scale_pdf_to_target_paper(
+    input_pdf_path: str,
+    output_pdf_path: str,
+    target_paper: str = "A4",
+    orientation: str = "auto",
+    custom_size_pt: Optional[Tuple[float, float]] = None
+) -> str:
     """
     Co gian toan bo cac trang trong file PDF vua van kho giay in ra (Fit to printable area).
-    Vi du: File goc A4 -> In ra giay A3 (phong to vector ro net)
-           File goc A3 -> In ra giay A4 (thu nho chuan xac)
+    Ho tro orientation ('auto', 'portrait', 'landscape') va kich thuoc tu driver.
     """
     if not os.path.exists(input_pdf_path):
         raise FileNotFoundError(f"Khong tim thay file PDF: {input_pdf_path}")
 
-    paper_key = target_paper.upper()
-    target_w, target_h = PAPER_DIMENSIONS.get(paper_key, (595.0, 842.0))
+    target_w, target_h = _resolve_target_dimensions(target_paper, custom_size_pt)
 
     src_doc = pymupdf.open(input_pdf_path)
     src_page_count = len(src_doc)
@@ -61,7 +88,13 @@ def scale_pdf_to_target_paper(input_pdf_path: str, output_pdf_path: str, target_
 
     out_doc = pymupdf.open()
     for src_page in src_doc:
-        is_landscape = src_page.rect.width > src_page.rect.height
+        if orientation == "landscape":
+            is_landscape = True
+        elif orientation == "portrait":
+            is_landscape = False
+        else:
+            is_landscape = src_page.rect.width > src_page.rect.height
+
         w = target_h if is_landscape else target_w
         h = target_w if is_landscape else target_h
 
@@ -69,7 +102,7 @@ def scale_pdf_to_target_paper(input_pdf_path: str, output_pdf_path: str, target_
         target_rect = pymupdf.Rect(0, 0, w, h)
         page.show_pdf_page(target_rect, src_doc, src_page.number)
 
-    os.makedirs(os.path.dirname(output_pdf_path), exist_ok=True)
+    _ensure_parent_dir(output_pdf_path)
     out_doc.save(output_pdf_path)
     out_doc.close()
     src_doc.close()
@@ -77,13 +110,14 @@ def scale_pdf_to_target_paper(input_pdf_path: str, output_pdf_path: str, target_
     logger.info(f"Da co gian PDF {src_page_count} trang sang kho {target_paper}: {output_pdf_path}")
     return output_pdf_path
 
-def create_2up_pdf(input_pdf_path: str, output_pdf_path: str, target_paper: str = "A4") -> str:
+def create_2up_pdf(
+    input_pdf_path: str,
+    output_pdf_path: str,
+    target_paper: str = "A4",
+    custom_size_pt: Optional[Tuple[float, float]] = None
+) -> str:
     """
     Ghep 2 trang tai lieu goc vao 1 mat giay (2-Up / In 2 trang vao 1 mat).
-    Giup tiet kiem 50% giay in khi in 1 mat, hoac 75% giay khi ket hop in 2 mat (4 trang tren 1 to).
-    - Giay in nam ngang (Landscape).
-    - Nua trai: Trang 1, Nua phai: Trang 2.
-    - Duong phan cach nhe o giua to giay.
     """
     if not os.path.exists(input_pdf_path):
         raise FileNotFoundError(f"Khong tim thay file PDF: {input_pdf_path}")
@@ -94,16 +128,10 @@ def create_2up_pdf(input_pdf_path: str, output_pdf_path: str, target_paper: str 
         src_doc.close()
         raise ValueError("File PDF khong co trang nao!")
 
-    paper_key = target_paper.upper()
-    if paper_key == "A3":
-        sheet_w, sheet_h = 1191.0, 842.0
-    elif paper_key == "A5":
-        sheet_w, sheet_h = 595.0, 420.0
-    else:  # A4 mac dinh
-        sheet_w, sheet_h = 842.0, 595.0
+    base_w, base_h = _resolve_target_dimensions(target_paper, custom_size_pt)
+    sheet_w, sheet_h = base_h, base_w  # Landscape sheet
 
     half_w = sheet_w / 2.0
-    # Tao le an toan 10pt de chu khong bi sat mep hoac mep gap
     margin = 8.0
     rect_left = pymupdf.Rect(margin, margin, half_w - margin, sheet_h - margin)
     rect_right = pymupdf.Rect(half_w + margin, margin, sheet_w - margin, sheet_h - margin)
@@ -121,10 +149,9 @@ def create_2up_pdf(input_pdf_path: str, output_pdf_path: str, target_paper: str 
         if p2 < src_page_count:
             page.show_pdf_page(rect_right, src_doc, p2)
 
-        # Duong ke phan cach nhe o giua trang
         page.draw_line(pymupdf.Point(half_w, margin), pymupdf.Point(half_w, sheet_h - margin), color=(0.85, 0.85, 0.85), width=0.5)
 
-    os.makedirs(os.path.dirname(output_pdf_path), exist_ok=True)
+    _ensure_parent_dir(output_pdf_path)
     out_doc.save(output_pdf_path)
     out_doc.close()
     src_doc.close()
@@ -153,8 +180,8 @@ def split_cover_and_body_pdf(
         src_doc.close()
         return None, None
 
-    os.makedirs(os.path.dirname(cover_pdf_path), exist_ok=True)
-    os.makedirs(os.path.dirname(body_pdf_path), exist_ok=True)
+    _ensure_parent_dir(cover_pdf_path)
+    _ensure_parent_dir(body_pdf_path)
 
     if total_pages == 1:
         # Chi co 1 trang -> toan bo la bia
@@ -199,20 +226,14 @@ def split_cover_and_body_pdf(
     src_doc.close()
     return None, input_pdf_path
 
-def create_booklet_pdf(input_pdf_path: str, output_pdf_path: str, target_paper: str = "A4") -> str:
+def create_booklet_pdf(
+    input_pdf_path: str,
+    output_pdf_path: str,
+    target_paper: str = "A4",
+    custom_size_pt: Optional[Tuple[float, float]] = None
+) -> str:
     """
     Bien doi file PDF bat ky thanh file PDF dang Booklet (in kieu sach / tap gap doi).
-    
-    Quy tac:
-    - So trang phai la boi so cua 4 (neu thieu thi bo sung trang trang vao cuoi).
-    - Moi to giay se chua 4 trang goc (2 trang o mat truoc, 2 trang o mat sau).
-    - Sau khi in 2 mat (lat canh ngan - duplex short), gap doi to giay lai se thanh quyen sach theo dung thu tu 1, 2, 3...
-    
-    Vi du tap 8 trang:
-    - To 1 Mat truoc: [Trang 8] [Trang 1]
-    - To 1 Mat sau:   [Trang 2] [Trang 7]
-    - To 2 Mat truoc: [Trang 6] [Trang 3]
-    - To 2 Mat sau:   [Trang 4] [Trang 5]
     """
     if not os.path.exists(input_pdf_path):
         raise FileNotFoundError(f"Khong tim thay file PDF: {input_pdf_path}")
@@ -223,17 +244,10 @@ def create_booklet_pdf(input_pdf_path: str, output_pdf_path: str, target_paper: 
         src_doc.close()
         raise ValueError("File PDF khong co trang nao!")
 
-    # 1. Tinh so trang can bo sung de tong so trang la boi so cua 4
     total_pages = math.ceil(src_page_count / 4.0) * 4
-    blank_pages_needed = total_pages - src_page_count
 
-    # Kich thuoc to giay in booklet (A4 nam ngang hoac A3 nam ngang)
-    # A4: 595 x 842 points -> A4 Landscape: 842 x 595 (moi trang con la A5: 421 x 595)
-    # A3: 842 x 1191 points -> A3 Landscape: 1191 x 842 (moi trang con la A4: 595 x 842)
-    if target_paper.upper() == "A3":
-        sheet_w, sheet_h = 1191, 842
-    else:  # Mac dinh A4
-        sheet_w, sheet_h = 842, 595
+    base_w, base_h = _resolve_target_dimensions(target_paper, custom_size_pt)
+    sheet_w, sheet_h = base_h, base_w  # Booklet landscape sheet
 
     half_w = sheet_w / 2.0
     rect_left = pymupdf.Rect(0, 0, half_w, sheet_h)

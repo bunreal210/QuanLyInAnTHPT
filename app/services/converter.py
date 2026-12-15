@@ -1,21 +1,36 @@
+import hashlib
 import os
 import sys
 import subprocess
 import logging
 import time
 from typing import Tuple, List, Optional
-from PIL import Image
+from PIL import Image, ImageOps
 import pymupdf  # PyMuPDF
 
 import tempfile
 
 logger = logging.getLogger("print_manager.converter")
+_CREATE_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
 TEMP_PDF_DIR = os.path.join(tempfile.gettempdir(), "QuanLyInAn", "temp_pdf")
 try:
     os.makedirs(TEMP_PDF_DIR, exist_ok=True)
 except Exception:
     pass
+
+
+def build_temp_pdf_path(input_path: str) -> str:
+    """Tao ten file PDF tam on dinh dua tren duong dan, thoi gian sua va kich thuoc file goc"""
+    abs_p = os.path.abspath(input_path)
+    base_name = os.path.splitext(os.path.basename(abs_p))[0]
+    try:
+        st = os.stat(abs_p)
+        sig = f"{abs_p}|{st.st_mtime_ns}|{st.st_size}"
+    except Exception:
+        sig = abs_p
+    digest = hashlib.md5(sig.encode("utf-8", errors="ignore")).hexdigest()[:12]
+    return os.path.join(TEMP_PDF_DIR, f"{base_name}_{digest}.pdf")
 
 def clean_old_temp_files(max_age_hours: int = 12):
     """Tu dong don dep cac file rac tam thoi cu de giai phong dung luong o dia cho may yeu"""
@@ -168,7 +183,7 @@ def convert_office_via_libreoffice(input_path: str, output_pdf_path: str, soffic
         os.path.abspath(input_path)
     ]
     try:
-        res = subprocess.run(cmd, capture_output=True, timeout=60)
+        res = subprocess.run(cmd, capture_output=True, timeout=60, creationflags=_CREATE_NO_WINDOW)
         # Libreoffice se dat ten file giong file goc nhung duoi .pdf
         base_name = os.path.splitext(os.path.basename(input_path))[0] + ".pdf"
         generated_pdf = os.path.join(out_dir, base_name)
@@ -184,33 +199,55 @@ def convert_office_via_libreoffice(input_path: str, output_pdf_path: str, soffic
         return False
 
 def convert_image_to_pdf(input_path: str, output_pdf_path: str, paper: str = "A4") -> bool:
-    """Chuyen doi anh (.jpg, .png, .bmp, .tiff) sang PDF chuan A4"""
+    """Chuyen doi anh (.jpg, .png, .bmp, .tiff) sang PDF chuan kho giay, tu dong xoay EXIF & huong anh"""
     try:
-        # A4 kich thuoc chuan: 595 x 842 points
-        doc = pymupdf.open()
-        page = doc.new_page(width=595, height=842)
+        from app.services.booklet import PAPER_DIMENSIONS
+        from app.db.models import normalize_paper_name
 
-        # Lay kich thuoc anh goc
-        with Image.open(input_path) as img:
+        paper_key = normalize_paper_name(paper).upper()
+        base_w, base_h = PAPER_DIMENSIONS.get(paper_key, (595.0, 842.0))
+
+        with Image.open(input_path) as raw_img:
+            img = ImageOps.exif_transpose(raw_img)
             img_w, img_h = img.size
+            is_landscape = img_w > img_h
+            page_w = base_h if is_landscape else base_w
+            page_h = base_w if is_landscape else base_h
 
-        # Tinh toan ty le de anh vua van trang A4 voi le 20pt
-        margin = 20
-        max_w = 595 - (2 * margin)
-        max_h = 842 - (2 * margin)
+            # Neu anh da duoc exif_transpose xoay hoac anh dinh dang la, luu tam dang RGB de PyMuPDF chen chinh xac
+            temp_img_path = None
+            if img is not raw_img or img.mode not in ("RGB", "RGBA", "L"):
+                rgb_img = img.convert("RGB")
+                temp_img_path = output_pdf_path + ".img_tmp.jpg"
+                rgb_img.save(temp_img_path, format="JPEG", quality=95)
 
-        ratio = min(max_w / img_w, max_h / img_h)
+        doc = pymupdf.open()
+        page = doc.new_page(width=page_w, height=page_h)
+
+        margin = 16
+        max_w = page_w - (2 * margin)
+        max_h = page_h - (2 * margin)
+
+        ratio = min(max_w / max(1, img_w), max_h / max(1, img_h))
         target_w = img_w * ratio
         target_h = img_h * ratio
 
-        # Can giua trang
         x0 = margin + (max_w - target_w) / 2
         y0 = margin + (max_h - target_h) / 2
         rect = pymupdf.Rect(x0, y0, x0 + target_w, y0 + target_h)
 
-        page.insert_image(rect, filename=input_path)
+        page.insert_image(rect, filename=temp_img_path or input_path)
+        out_dir = os.path.dirname(os.path.abspath(output_pdf_path))
+        if out_dir:
+            os.makedirs(out_dir, exist_ok=True)
         doc.save(output_pdf_path)
         doc.close()
+
+        if temp_img_path and os.path.exists(temp_img_path):
+            try:
+                os.remove(temp_img_path)
+            except Exception:
+                pass
         return True
     except Exception as e:
         logger.error(f"Loi chuyen anh sang PDF: {e}")
@@ -225,10 +262,8 @@ def convert_to_pdf(input_path: str, custom_output_path: str = None) -> Tuple[boo
         return False, "", "File không tồn tại hoặc đã bị xóa."
 
     ext = os.path.splitext(input_path)[1].lower()
-    base_name = os.path.splitext(os.path.basename(input_path))[0]
-
     if not custom_output_path:
-        out_pdf = os.path.join(TEMP_PDF_DIR, f"{base_name}_{abs(hash(input_path)) % 1000000}.pdf")
+        out_pdf = build_temp_pdf_path(input_path)
     else:
         out_pdf = custom_output_path
 
@@ -430,42 +465,57 @@ class ExcelBatchConverter:
             except Exception:
                 pass
 
-def parse_page_ranges(range_str: str, total_pages: int) -> List[int]:
+def parse_page_ranges_strict(range_str: str, total_pages: int) -> Tuple[List[int], Optional[str]]:
     """
-    Phan tich cu phap khoang trang in (vd: '1-3, 5, 8-10') thanh danh sach so trang 1-based hop le.
-    Neu de trong, tra ve tat ca cac trang tu 1 den total_pages.
+    Phan tich cu phap khoang trang in co kiem tra loi chat che.
+    Tra ve (danh_sach_trang_1based, thong_bao_loi_hoac_None).
     """
+    if total_pages <= 0:
+        total_pages = 1
     if not range_str or not range_str.strip():
-        return list(range(1, total_pages + 1))
+        return list(range(1, total_pages + 1)), None
 
     selected_pages = set()
     parts = range_str.replace(";", ",").split(",")
-    for part in parts:
-        part = part.strip()
+    for raw_part in parts:
+        part = raw_part.strip()
         if not part:
             continue
         if "-" in part:
             sub = part.split("-")
-            if len(sub) == 2:
-                try:
-                    start = int(sub[0].strip())
-                    end = int(sub[1].strip())
-                    if start <= end:
-                        for p in range(start, end + 1):
-                            if 1 <= p <= total_pages:
-                                selected_pages.add(p)
-                except ValueError:
-                    continue
+            if len(sub) != 2 or not sub[0].strip().isdigit() or not sub[1].strip().isdigit():
+                return [], f"Cú pháp khoảng trang không hợp lệ: '{part}' (ví dụ đúng: 1-3, 5)"
+            start = int(sub[0].strip())
+            end = int(sub[1].strip())
+            if start <= 0 or end <= 0 or start > end:
+                return [], f"Khoảng trang không hợp lệ: '{part}' (trang đầu phải <= trang cuối và >= 1)"
+            if start > total_pages or end > total_pages:
+                return [], f"Khoảng trang '{part}' vượt quá tổng số trang của tài liệu ({total_pages} trang)"
+            for p in range(start, end + 1):
+                selected_pages.add(p)
         else:
-            try:
-                p = int(part)
-                if 1 <= p <= total_pages:
-                    selected_pages.add(p)
-            except ValueError:
-                continue
+            if not part.isdigit():
+                return [], f"Số trang không hợp lệ: '{part}'"
+            p = int(part)
+            if p < 1 or p > total_pages:
+                return [], f"Trang {p} nằm ngoài phạm vi tài liệu (1 - {total_pages})"
+            selected_pages.add(p)
 
-    result = sorted(list(selected_pages))
-    return result if result else list(range(1, total_pages + 1))
+    result = sorted(selected_pages)
+    if not result:
+        return [], "Không có trang hợp lệ nào được chọn."
+    return result, None
+
+
+def parse_page_ranges(range_str: str, total_pages: int) -> List[int]:
+    """
+    Phan tich cu phap khoang trang in (vd: '1-3, 5, 8-10') thanh danh sach so trang 1-based hop le.
+    Neu de trong hoac khong hop le, tra ve tat ca cac trang tu 1 den total_pages.
+    """
+    pages, err = parse_page_ranges_strict(range_str, total_pages)
+    if err or not pages:
+        return list(range(1, max(1, total_pages) + 1))
+    return pages
 
 def extract_pages_to_new_pdf(src_pdf: str, target_pdf: str, pages_1based: List[int]) -> str:
     """Tach chi cac trang duoc chon ra file PDF moi de in"""
