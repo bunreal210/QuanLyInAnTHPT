@@ -9,6 +9,12 @@ dist/
 *.spec
 release/*
 !release/QuanLyInAn_Setup_v*.exe
+
+# .NET / C# build & publish outputs
+QuanLyInAn.Win/**/bin/
+QuanLyInAn.Win/**/obj/
+QuanLyInAn.Win/publish/
+*.user
 tools/SumatraPDF.exe
 tools/*.pdf
 tools/SumatraPDF-settings.txt

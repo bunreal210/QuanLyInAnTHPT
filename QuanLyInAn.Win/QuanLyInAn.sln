@@ -1,0 +1,34 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuanLyInAn.Core", "QuanLyInAn.Core\QuanLyInAn.Core.csproj", "{5AB407C5-BD47-4BBB-BEF3-24688A5A876E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuanLyInAn.Wpf", "QuanLyInAn.Wpf\QuanLyInAn.Wpf.csproj", "{8DB066D1-1410-445E-A3D9-86D87BE65234}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "QuanLyInAn.Tests", "QuanLyInAn.Tests\QuanLyInAn.Tests.csproj", "{69E56B23-666E-4419-8829-7B714B9456C5}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5AB407C5-BD47-4BBB-BEF3-24688A5A876E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5AB407C5-BD47-4BBB-BEF3-24688A5A876E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5AB407C5-BD47-4BBB-BEF3-24688A5A876E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5AB407C5-BD47-4BBB-BEF3-24688A5A876E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8DB066D1-1410-445E-A3D9-86D87BE65234}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8DB066D1-1410-445E-A3D9-86D87BE65234}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8DB066D1-1410-445E-A3D9-86D87BE65234}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8DB066D1-1410-445E-A3D9-86D87BE65234}.Release|Any CPU.Build.0 = Release|Any CPU
+		{69E56B23-666E-4419-8829-7B714B9456C5}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{69E56B23-666E-4419-8829-7B714B9456C5}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{69E56B23-666E-4419-8829-7B714B9456C5}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{69E56B23-666E-4419-8829-7B714B9456C5}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal
