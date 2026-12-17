@@ -347,12 +347,152 @@ public sealed class Repository
         }
     }
 
+    // ==================== PRINTERS ====================
+
+    public PrinterRecord? GetPrinterByWindowsName(string windowsName)
+    {
+        if (string.IsNullOrWhiteSpace(windowsName)) return null;
+        using var conn = _db.CreateConnection();
+        return conn.QueryFirstOrDefault<PrinterRecord>(
+            "SELECT * FROM printers WHERE windows_name = @windowsName LIMIT 1;",
+            new { windowsName });
+    }
+
+    public long SaveOrUpdatePrinter(PrinterRecord printer)
+    {
+        using var conn = _db.CreateConnection();
+        var existing = conn.QueryFirstOrDefault<PrinterRecord>(
+            "SELECT * FROM printers WHERE windows_name = @WindowsName LIMIT 1;",
+            new { printer.WindowsName });
+
+        if (existing != null)
+        {
+            printer.Id = existing.Id;
+            conn.Execute("""
+                UPDATE printers
+                SET display_name = @DisplayName,
+                    driver_name = @DriverName,
+                    port_name = @PortName,
+                    color_supported = @ColorSupported,
+                    duplex_supported = @DuplexSupported,
+                    papers = @Papers,
+                    default_devmode_b64 = COALESCE(@DefaultDevmodeB64, default_devmode_b64),
+                    note = COALESCE(@Note, note),
+                    active = @Active
+                WHERE id = @Id;
+                """, printer);
+            return printer.Id;
+        }
+
+        return conn.ExecuteScalar<long>("""
+            INSERT INTO printers (windows_name, display_name, driver_name, port_name, color_supported, duplex_supported, papers, default_devmode_b64, note, active)
+            VALUES (@WindowsName, @DisplayName, @DriverName, @PortName, @ColorSupported, @DuplexSupported, @Papers, @DefaultDevmodeB64, @Note, @Active);
+            SELECT last_insert_rowid();
+            """, printer);
+    }
+
+    public void UpdateClassStudentCount(long requesterId, int studentCount)
+    {
+        string nowUtc = DateTime.UtcNow.ToString("O");
+        using var conn = _db.CreateConnection();
+        conn.Execute("UPDATE requesters SET student_count = @studentCount, updated_at = @nowUtc WHERE id = @requesterId;",
+            new { studentCount, nowUtc, requesterId });
+        InvalidateRequestersCache();
+
+        var req = GetRequesterById(requesterId);
+        if (req != null)
+        {
+            RaiseEvent(new SyncEvent
+            {
+                EventType = "requester.upsert",
+                SourceMachine = DatabaseService.MachineName,
+                CreatedAtUtc = nowUtc,
+                Requester = new RequesterSyncDto
+                {
+                    SyncUuid = req.SyncUuid,
+                    Name = req.Name,
+                    Type = req.Type,
+                    Department = req.Department,
+                    Grade = req.Grade,
+                    StudentCount = req.StudentCount,
+                    Note = req.Note,
+                    Active = req.Active,
+                    UpdatedAtUtc = nowUtc
+                }
+            });
+        }
+    }
+
     // ==================== PRESETS ====================
 
     public List<Preset> GetPresets()
     {
         using var conn = _db.CreateConnection();
         return conn.Query<Preset>("SELECT * FROM presets ORDER BY id ASC").ToList();
+    }
+
+    public long CreatePreset(Preset preset)
+    {
+        if (string.IsNullOrWhiteSpace(preset.SyncUuid))
+            preset.SyncUuid = Guid.NewGuid().ToString("N");
+        preset.UpdatedAt = DateTime.UtcNow.ToString("O");
+
+        using var conn = _db.CreateConnection();
+        var existingId = conn.ExecuteScalar<long?>("SELECT id FROM presets WHERE name = @Name LIMIT 1;", new { preset.Name });
+        if (existingId.HasValue)
+        {
+            preset.Id = existingId.Value;
+            UpdatePreset(preset);
+            return preset.Id;
+        }
+
+        preset.Id = conn.ExecuteScalar<long>("""
+            INSERT INTO presets (
+                sync_uuid, name, printer_id, printer_name, original_paper, paper, paper_code,
+                fit_to_paper, duplex, color, layout_mode, staple, cover_mode, cover_tray_code, cover_duplex, tray, tray_code,
+                media_type, resolution_dpi, collate_copies, scale_mode, scale_percent, copies,
+                orientation, devmode_b64, driver_summary, note, updated_at
+            ) VALUES (
+                @SyncUuid, @Name, @PrinterId, @PrinterName, @OriginalPaper, @Paper, @PaperCode,
+                @FitToPaper, @Duplex, @Color, @LayoutMode, @Staple, @CoverMode, @CoverTrayCode, @CoverDuplex, @Tray, @TrayCode,
+                @MediaType, @ResolutionDpi, @CollateCopies, @ScaleMode, @ScalePercent, @Copies,
+                @Orientation, @DevmodeB64, @DriverSummary, @Note, @UpdatedAt
+            );
+            SELECT last_insert_rowid();
+            """, preset);
+        return preset.Id;
+    }
+
+    public void UpdatePreset(Preset preset)
+    {
+        preset.UpdatedAt = DateTime.UtcNow.ToString("O");
+        using var conn = _db.CreateConnection();
+        conn.Execute("""
+            UPDATE presets
+            SET name = @Name, printer_id = @PrinterId, printer_name = @PrinterName,
+                original_paper = @OriginalPaper, paper = @Paper, paper_code = @PaperCode,
+                fit_to_paper = @FitToPaper, duplex = @Duplex, color = @Color,
+                layout_mode = @LayoutMode, staple = @Staple, cover_mode = @CoverMode,
+                cover_tray_code = @CoverTrayCode, cover_duplex = @CoverDuplex,
+                tray = @Tray, tray_code = @TrayCode, media_type = @MediaType,
+                resolution_dpi = @ResolutionDpi, collate_copies = @CollateCopies,
+                scale_mode = @ScaleMode, scale_percent = @ScalePercent, copies = @Copies,
+                orientation = @Orientation, devmode_b64 = @DevmodeB64,
+                driver_summary = @DriverSummary, note = @Note, updated_at = @UpdatedAt
+            WHERE id = @Id;
+            """, preset);
+    }
+
+    public Preset? GetPresetById(long presetId)
+    {
+        using var conn = _db.CreateConnection();
+        return conn.QueryFirstOrDefault<Preset>("SELECT * FROM presets WHERE id = @presetId LIMIT 1;", new { presetId });
+    }
+
+    public bool DeletePreset(long presetId)
+    {
+        using var conn = _db.CreateConnection();
+        return conn.Execute("DELETE FROM presets WHERE id = @presetId;", new { presetId }) > 0;
     }
 
     // ==================== PRINT JOBS ====================
@@ -403,7 +543,18 @@ public sealed class Repository
         return job;
     }
 
-    public List<PrintJob> GetPrintJobs(string? search = null, string? paidFilter = null, string? machineFilter = null, int limit = 500)
+    public PrintJob? GetPrintJobById(long jobId)
+    {
+        using var conn = _db.CreateConnection();
+        return conn.QueryFirstOrDefault<PrintJob>("""
+            SELECT j.*, r.name AS RequesterName, r.type AS RequesterType
+            FROM print_jobs j
+            LEFT JOIN requesters r ON j.requester_id = r.id
+            WHERE j.id = @jobId;
+            """, new { jobId });
+    }
+
+    public List<PrintJob> GetPrintJobs(string? search = null, string? paidFilter = null, string? machineFilter = null, int limit = 500, string? timeFilter = null)
     {
         using var conn = _db.CreateConnection();
         var sql = """
@@ -412,6 +563,13 @@ public sealed class Repository
             LEFT JOIN requesters r ON j.requester_id = r.id
             WHERE 1=1
             """;
+
+        if (timeFilter == "today")
+            sql += " AND date(j.created_at) = date('now', 'localtime')";
+        else if (timeFilter == "week")
+            sql += " AND j.created_at >= date('now', '-7 days', 'localtime')";
+        else if (timeFilter == "month")
+            sql += " AND j.created_at >= date('now', 'start of month', 'localtime')";
 
         var parameters = new DynamicParameters();
         if (!string.IsNullOrWhiteSpace(paidFilter) && paidFilter != "all")
@@ -434,6 +592,7 @@ public sealed class Repository
             rows = rows.Where(j =>
                 TextHelper.RemoveAccents(j.Title).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
                 TextHelper.RemoveAccents(j.RequesterName).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
+                TextHelper.RemoveAccents(j.PrinterName).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
                 TextHelper.RemoveAccents(j.RelatedClasses).Contains(clean, StringComparison.OrdinalIgnoreCase)).ToList();
         }
         return rows;

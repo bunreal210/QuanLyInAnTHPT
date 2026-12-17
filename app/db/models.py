@@ -453,12 +453,13 @@ def update_preset(preset_id: int, data: dict):
     finally:
         conn.close()
 
-def delete_preset(preset_id: int):
+def delete_preset(preset_id: int) -> bool:
     """Xoa mau cau hinh in"""
     conn = get_connection()
     try:
         with conn:
-            conn.execute("DELETE FROM presets WHERE id = ?", (preset_id,))
+            cur = conn.execute("DELETE FROM presets WHERE id = ?", (preset_id,))
+            return cur.rowcount > 0
     finally:
         conn.close()
 

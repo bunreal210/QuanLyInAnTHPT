@@ -70,6 +70,52 @@ public class PdfProcessingServiceTests : IDisposable
         Assert.Equal(4, _pdf.GetPageCount(b!));
     }
 
+    [Fact]
+    public void SplitCoverPartsPdf_SupportsFrontBackBothAndDuplex()
+    {
+        string src = CreateSamplePdf(6);
+
+        // Front cover 1-sided -> 1 front, 5 body, null back
+        var (f1, b1, bk1) = _pdf.SplitCoverPartsPdf(src, _tempDir, "m1_1s", coverMode: 1, coverDuplex: 0);
+        Assert.Equal(1, _pdf.GetPageCount(f1!));
+        Assert.Equal(5, _pdf.GetPageCount(b1!));
+        Assert.Null(bk1);
+
+        // Back cover 2-sided -> null front, 4 body, 2 back
+        var (f2, b2, bk2) = _pdf.SplitCoverPartsPdf(src, _tempDir, "m4_2s", coverMode: 4, coverDuplex: 1);
+        Assert.Null(f2);
+        Assert.Equal(4, _pdf.GetPageCount(b2!));
+        Assert.Equal(2, _pdf.GetPageCount(bk2!));
+
+        // Front + Back 2-sided -> 2 front, 2 body, 2 back
+        var (f3, b3, bk3) = _pdf.SplitCoverPartsPdf(src, _tempDir, "m2_2s", coverMode: 2, coverDuplex: 1);
+        Assert.Equal(2, _pdf.GetPageCount(f3!));
+        Assert.Equal(2, _pdf.GetPageCount(b3!));
+        Assert.Equal(2, _pdf.GetPageCount(bk3!));
+    }
+
+    [Fact]
+    public void RenderPageToPngBytes_ReturnsValidPng_And_ParsePageRangesWorks()
+    {
+        string src = CreateSamplePdf(6);
+        byte[] png = _pdf.RenderPageToPngBytes(src, 0, 96);
+
+        Assert.True(png.Length > 100);
+        // PNG magic signature: 89 50 4E 47
+        Assert.Equal(0x89, png[0]);
+        Assert.Equal(0x50, png[1]);
+        Assert.Equal(0x4E, png[2]);
+        Assert.Equal(0x47, png[3]);
+
+        var (pages, err) = PdfProcessingService.ParsePageRangesStrict("1-2, 5", 6);
+        Assert.Null(err);
+        Assert.Equal([1, 2, 5], pages);
+
+        string rangeOut = Path.Combine(_tempDir, "range.pdf");
+        _pdf.ExtractPagesToNewPdf(src, rangeOut, pages);
+        Assert.Equal(3, _pdf.GetPageCount(rangeOut));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, true); } catch { }

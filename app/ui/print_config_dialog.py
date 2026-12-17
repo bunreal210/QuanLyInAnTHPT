@@ -9,8 +9,8 @@ from PySide6.QtWidgets import (
 )
 
 from app.db.models import (
-    create_preset, delete_preset, get_presets, get_setting,
-    normalize_paper_name, update_preset
+    create_preset, delete_preset, get_preset_by_name, get_presets,
+    get_setting, normalize_paper_name, update_preset
 )
 from app.services.win_driver import (
     deserialize_devmode, format_driver_summary, get_default_devmode_bytes,
@@ -35,6 +35,7 @@ class PrintConfigDialog(QDialog):
     """
 
     config_applied = Signal(dict)
+    presets_changed = Signal()
 
     def __init__(
         self,
@@ -881,6 +882,13 @@ class PrintConfigDialog(QDialog):
             QMessageBox.warning(self, "Thiếu tên mẫu", "Vui lòng nhập tên cho mẫu cấu hình mới!")
             self.txt_preset_name.setFocus()
             return
+        if get_preset_by_name(name):
+            QMessageBox.warning(
+                self, "Tên mẫu đã tồn tại",
+                f"Mẫu cấu hình '{name}' đã tồn tại. Vui lòng nhập tên khác!"
+            )
+            self.txt_preset_name.setFocus()
+            return
 
         payload = self._build_preset_db_payload(name)
         try:
@@ -892,6 +900,7 @@ class PrintConfigDialog(QDialog):
                 if p and p.get("id") == preset_id:
                     self.cb_presets.setCurrentIndex(i)
                     break
+            self.presets_changed.emit()
         except Exception as e:
             QMessageBox.critical(self, "Lỗi lưu mẫu", f"Không thể lưu mẫu cấu hình (có thể trùng tên):\n{e}")
 
@@ -913,6 +922,7 @@ class PrintConfigDialog(QDialog):
                 if item and item.get("id") == current_id:
                     self.cb_presets.setCurrentIndex(i)
                     break
+            self.presets_changed.emit()
         except Exception as e:
             QMessageBox.critical(self, "Lỗi cập nhật", f"Không thể cập nhật mẫu:\n{e}")
 
@@ -931,6 +941,7 @@ class PrintConfigDialog(QDialog):
             delete_preset(p["id"])
             self.load_presets_to_combo()
             self.txt_preset_name.clear()
+            self.presets_changed.emit()
             QMessageBox.information(self, "Thành công", "Đã xóa mẫu cấu hình.")
 
     def on_apply_clicked(self):

@@ -13,23 +13,31 @@ public partial class PrintQueueItem : ObservableObject
     private string _pdfPath = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayLine))]
     private int _pageCount = 1;
 
     [ObservableProperty]
     private bool _isExactPageCount = true;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayLine))]
     private string _detectedPaper = "A4";
 
     [ObservableProperty]
-    private string _statusText = "Sẵn sàng";
+    [NotifyPropertyChangedFor(nameof(DisplayLine))]
+    private string _statusText = "Đang chuẩn bị...";
 
     [ObservableProperty]
-    private bool _isReady = true;
+    [NotifyPropertyChangedFor(nameof(DisplayLine))]
+    private bool _isReady;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(DisplayLine))]
     private bool _hasError;
 
-    public bool HasPreviewPdf => !string.IsNullOrEmpty(PdfPath);
-    public string PageBadge => $"{PageCount} trang";
+    public PrintConfigModel? SavedConfig { get; set; }
+
+    public string DisplayLine => IsReady
+        ? $"✅ {Title} ({PageCount} trang - {DetectedPaper})"
+        : (HasError ? $"❌ {Title} - {StatusText}" : $"⏳ {Title} - {StatusText}");
 }

@@ -4,11 +4,16 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d"
-        Title="Quản Lý In Ấn"
-        Height="820" Width="1360"
-        MinHeight="700" MinWidth="1120"
+        Title="Phần mềm Quản lý In ấn - Trường THPT Bắc Đông Quan"
+        Icon="pack://application:,,,/Resources/icon.ico"
+        Height="860" Width="1440"
+        MinHeight="720" MinWidth="1180"
         WindowStartupLocation="CenterScreen"
-        Background="#F4F6FA"
+        Background="{StaticResource CanvasBgBrush}"
+        FontFamily="Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display"
         AllowDrop="True"
         Drop="Window_Drop"
         DragOver="Window_DragOver">
@@ -20,44 +25,55 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <!-- THANH TIÊU ĐỀ -->
-        <Border Grid.Row="0" Background="#1E3A8A" Padding="16,10">
+        <!-- ==================== TOP APP HEADER ==================== -->
+        <Border Grid.Row="0" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,0,0,1" Padding="16,9">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
 
-                <StackPanel Orientation="Vertical">
-                    <TextBlock Text="🖨️ QUẢN LÝ IN ẤN" FontSize="17" FontWeight="Bold" Foreground="White" />
-                    <TextBlock Text="Bước 1: Chọn tài liệu  •  Bước 2: Chọn người in  •  Bước 3: Bấm In ngay" FontSize="12" Foreground="#BFDBFE" />
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Width="34" Height="34" CornerRadius="8" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" Margin="0,0,10,0">
+                        <Image Source="pack://application:,,,/Resources/icon.ico" Width="22" Height="22" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Quản Lý In Ấn THPT" FontSize="15" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" />
+                        <TextBlock Text="Trường THPT Bắc Đông Quan  •  Hỗ trợ in trực tiếp qua Driver Windows" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" />
+                    </StackPanel>
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Border Background="#1D4ED8" CornerRadius="6" Padding="10,5" Margin="0,0,8,0">
-                        <TextBlock Text="{Binding MachineNameDisplay}" Foreground="White" FontWeight="SemiBold" FontSize="12" />
+                    <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="14" Padding="10,5" Margin="0,0,8,0">
+                        <TextBlock FontSize="12" Foreground="#334155" VerticalAlignment="Center">
+                            <Run Text="💻 " /><Run Text="{Binding MachineNameDisplay, Mode=OneWay}" FontWeight="SemiBold" />
+                        </TextBlock>
                     </Border>
-                    <Border Background="#0F766E" CornerRadius="6" Padding="10,5">
-                        <TextBlock Text="{Binding SyncBadgeText}" Foreground="White" FontWeight="SemiBold" FontSize="12" />
+                    <Border Background="#F0FDFA" BorderBrush="#99F6E4" BorderThickness="1" CornerRadius="14" Padding="10,5" Margin="0,0,10,0">
+                        <TextBlock Text="{Binding SyncBadgeText}" FontSize="12" FontWeight="SemiBold" Foreground="#0F766E" VerticalAlignment="Center" />
                     </Border>
+                    <Button Content="🧪 Kiểm tra máy in &amp; Driver" Click="BtnOpenPrinterTest_Click"
+                            Style="{StaticResource SecondaryButtonStyle}" Padding="12,5" />
                 </StackPanel>
             </Grid>
         </Border>
 
-        <!-- 6 TAB CHÍNH -->
-        <TabControl Grid.Row="1" Margin="10" Background="Transparent" BorderThickness="0">
+        <!-- ==================== MAIN NAVIGATION TABS ==================== -->
+        <TabControl x:Name="MainTabs" Grid.Row="1" Style="{StaticResource ModernTabControlStyle}">
 
-            <!-- ==================== TAB 1: IN TÀI LIỆU ==================== -->
-            <TabItem Header="🖨️ In tài liệu">
-                <Grid Margin="6">
+            <!-- ==================== TAB 1: IN ẤN & HÀNG ĐỢI ==================== -->
+            <TabItem Header="🖨️ In ấn &amp; Hàng đợi">
+                <Grid Margin="12,10,12,10">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="340" />
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="400" />
+                        <ColumnDefinition Width="330" MinWidth="290" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="*" MinWidth="460" />
+                        <ColumnDefinition Width="8" />
+                        <ColumnDefinition Width="385" MinWidth="340" />
                     </Grid.ColumnDefinitions>
 
-                    <!-- CỘT TRÁI: BƯỚC 1 & BƯỚC 2 -->
-                    <Border Grid.Column="0" Background="White" CornerRadius="8" Padding="12" Margin="0,0,8,0" BorderBrush="#E2E8F0" BorderThickness="1">
+                    <!-- ==================== CỘT TRÁI: 1. HÀNG ĐỢI FILE CẦN IN ==================== -->
+                    <Border Grid.Column="0" Style="{StaticResource CardBorderStyle}">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -65,292 +81,719 @@
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="200" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <TextBlock Grid.Row="0" Text="1. Chọn tài liệu cần in" FontWeight="Bold" FontSize="13.5" Foreground="#1E3A8A" Margin="0,0,0,6" />
-
-                            <Border Grid.Row="1" BorderBrush="#3B82F6" BorderThickness="1.5" Background="#EFF6FF" CornerRadius="8" Padding="10" Margin="0,0,0,8"
-                                    AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver">
-                                <StackPanel HorizontalAlignment="Center">
-                                    <TextBlock Text="Kéo thả tài liệu vào đây" FontWeight="SemiBold" Foreground="#1D4ED8" HorizontalAlignment="Center" FontSize="13" />
-                                    <TextBlock Text="Hỗ trợ Word, Excel, PowerPoint, PDF, Ảnh" FontSize="11" Foreground="#475569" HorizontalAlignment="Center" Margin="0,2,0,6" />
-                                    <Button Content="📂 Chọn từ máy tính..." Click="BtnAddFiles_Click" HorizontalAlignment="Center" Padding="12,5" />
+                            <!-- Header cột 1 -->
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource StepBadgeBorderStyle}">
+                                    <TextBlock Text="1" Style="{StaticResource StepBadgeTextStyle}" />
+                                </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Hàng đợi file cần in" Style="{StaticResource SectionTitleStyle}" />
+                                    <TextBlock Text="Kéo thả Word, PDF, Excel, ảnh vào đây" Style="{StaticResource SectionSubTitleStyle}" />
                                 </StackPanel>
-                            </Border>
+                                <Border Grid.Column="2" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding QueueItems.Count, StringFormat={}{0} file}" FontSize="11.5" FontWeight="Bold" Foreground="#1D4ED8" />
+                                </Border>
+                            </Grid>
 
-                            <ListBox Grid.Row="2" ItemsSource="{Binding QueueItems}" SelectedItem="{Binding SelectedQueueItem}" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,0,0,6">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Margin="2">
-                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock FontSize="11" Foreground="#64748B">
-                                                <Run Text="{Binding PageBadge, Mode=OneWay}" /> • <Run Text="{Binding DetectedPaper, Mode=OneWay}" /> • <Run Text="{Binding StatusText, Mode=OneWay}" />
-                                            </TextBlock>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
+                            <ProgressBar Grid.Row="1" Value="{Binding QueueConvertProgress}" Maximum="100" Height="6" Margin="0,0,0,8"
+                                         Visibility="{Binding IsConvertingQueue, Converter={StaticResource BoolToVis}}" />
 
-                            <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,10">
-                                <Button Content="Xóa mục chọn" Command="{Binding RemoveSelectedQueueItemCommand}" Margin="0,0,6,0" Padding="8,4" />
-                                <Button Content="Xóa hết" Command="{Binding ClearQueueCommand}" Padding="8,4" />
-                            </StackPanel>
-
-                            <!-- BƯỚC 2: NGƯỜI YÊU CẦU -->
-                            <StackPanel Grid.Row="4" Margin="0,0,0,4">
-                                <TextBlock Text="2. Chọn giáo viên hoặc lớp" FontWeight="Bold" FontSize="13.5" Foreground="#1E3A8A" Margin="0,0,0,4" />
-                                <TextBlock Text="Gõ tên để tìm nhanh (không cần gõ dấu):" FontSize="11.5" Foreground="#64748B" Margin="0,0,0,2" />
-                                <TextBox Text="{Binding RequesterSearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Ví dụ: gõ 'lan' để tìm Nguyễn Thị Lan, hoặc gõ '10a1'" Margin="0,0,0,4" />
-                                <ItemsControl ItemsSource="{Binding RecentRequesters}" Margin="0,0,0,4">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate>
-                                            <WrapPanel />
-                                        </ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
+                            <!-- Danh sách file + Empty state -->
+                            <Grid Grid.Row="2" Margin="0,0,0,10">
+                                <ListBox ItemsSource="{Binding QueueItems}" SelectedItem="{Binding SelectedQueueItem}"
+                                         ItemContainerStyle="{StaticResource QueueListBoxItemStyle}"
+                                         AllowDrop="True" Drop="Window_Drop" DragOver="Window_DragOver"
+                                         Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" Padding="6">
+                                    <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <Button Content="{Binding Name}"
-                                                    Command="{Binding DataContext.SelectRecentRequesterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                                    CommandParameter="{Binding}"
-                                                    FontSize="11" Padding="7,3" Margin="0,0,4,4" Background="#E0F2FE" Foreground="#0369A1" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock FontSize="15" VerticalAlignment="Center" Margin="0,0,8,0">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="⏳" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsReady}" Value="True">
+                                                                    <Setter Property="Text" Value="✅" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding HasError}" Value="True">
+                                                                    <Setter Property="Text" Value="❌" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12.5" Foreground="#0F172A" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock FontSize="11.5" Foreground="#64748B" TextTrimming="CharacterEllipsis" Margin="0,2,0,0">
+                                                        <Run Text="{Binding PageCount, Mode=OneWay}" /><Run Text=" trang  •  Khổ " /><Run Text="{Binding DetectedPaper, Mode=OneWay}" /><Run Text="  •  " /><Run Text="{Binding StatusText, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                            </Grid>
                                         </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
 
-                            <ListBox Grid.Row="5" ItemsSource="{Binding FilteredRequesters}" SelectedItem="{Binding SelectedRequester}" BorderBrush="#CBD5E1" BorderThickness="1">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                            <TextBlock Grid.Column="1" Text="{Binding SubInfo}" FontSize="11" Foreground="#64748B" Margin="8,0,0,0" />
-                                        </Grid>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </Grid>
-                    </Border>
+                                <!-- Empty drop hint -->
+                                <Border IsHitTestVisible="False" Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1.5" CornerRadius="8" Margin="14" Padding="16">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding QueueItems.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                                        <TextBlock Text="📥" FontSize="32" HorizontalAlignment="Center" Margin="0,0,0,8" />
+                                        <TextBlock Text="Chưa có tài liệu nào" FontWeight="Bold" FontSize="13.5" Foreground="#334155" HorizontalAlignment="Center" />
+                                        <TextBlock Text="Kéo thả file PDF, Word, Excel, PowerPoint hoặc bấm nút 'Chọn thêm' bên dưới."
+                                                   FontSize="12" Foreground="#64748B" TextWrapping="Wrap" TextAlignment="Center" Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
 
-                    <!-- CỘT GIỮA: XEM TRƯỚC -->
-                    <Border Grid.Column="1" Background="White" CornerRadius="8" Padding="12" Margin="0,0,8,0" BorderBrush="#E2E8F0" BorderThickness="1">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                            </Grid.RowDefinitions>
+                            <!-- Nút quản lý hàng đợi -->
+                            <Grid Grid.Row="3" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.2*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="➕ Chọn thêm" Click="BtnAddFiles_Click" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,5,0" />
+                                <Button Grid.Column="1" Content="❌ Xóa file" Command="{Binding RemoveSelectedQueueItemCommand}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,5,0" />
+                                <Button Grid.Column="2" Content="🗑️ Xóa hết" Command="{Binding ClearQueueCommand}" Style="{StaticResource SubtleDangerButtonStyle}" />
+                            </Grid>
 
-                            <Grid Grid.Row="0" Margin="0,0,0,8">
+                            <Button Grid.Row="4" Content="📋 Áp dụng cấu hình này cho TẤT CẢ file" Command="{Binding ApplyConfigToAllCommand}"
+                                    Style="{StaticResource SecondaryButtonStyle}" FontSize="12" Margin="0,0,0,8" />
+
+                            <Grid Grid.Row="5">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBlock Text="Xem trước tài liệu" FontWeight="Bold" FontSize="13.5" Foreground="#1E3A8A" VerticalAlignment="Center" />
-                                <StackPanel Grid.Column="1" Orientation="Horizontal">
-                                    <Button Content="◀" Command="{Binding PrevPreviewPageCommand}" Padding="10,4" Margin="0,0,4,0" ToolTip="Trang trước" />
-                                    <TextBlock VerticalAlignment="Center" Margin="6,0" FontWeight="SemiBold">
-                                        <Run Text="Trang " /><Run Text="{Binding PreviewPageIndex, Mode=OneWay}" /><Run Text=" / " /><Run Text="{Binding PreviewTotalPages, Mode=OneWay}" />
-                                    </TextBlock>
-                                    <Button Content="▶" Command="{Binding NextPreviewPageCommand}" Padding="10,4" Margin="4,0,10,0" ToolTip="Trang sau" />
-                                    <Button Content="−" Command="{Binding ZoomOutPreviewCommand}" Padding="9,4" Margin="0,0,4,0" ToolTip="Thu nhỏ" />
-                                    <Button Content="+" Command="{Binding ZoomInPreviewCommand}" Padding="9,4" ToolTip="Phóng to" />
-                                </StackPanel>
+                                <Button Grid.Column="0" Content="🚀 IN TẤT CẢ FILE TRONG HÀNG ĐỢI (BATCH)" Command="{Binding ExecuteBatchPrintAllCommand}"
+                                        Style="{StaticResource BatchButtonStyle}" Height="42" FontSize="12.5" />
+                                <Button Grid.Column="1" Content="⏹ Hủy" Command="{Binding CancelBatchPrintCommand}"
+                                        Visibility="{Binding IsBatchPrinting, Converter={StaticResource BoolToVis}}"
+                                        Style="{StaticResource DangerButtonStyle}" Height="42" Padding="14,0" Margin="6,0,0,0" />
                             </Grid>
-
-                            <Border Grid.Row="1" Background="#E2E8F0" CornerRadius="6" Padding="8">
-                                <Grid>
-                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                                        <Image Source="{Binding PreviewImage}" Stretch="Uniform" HorizontalAlignment="Center" VerticalAlignment="Center">
-                                            <Image.LayoutTransform>
-                                                <ScaleTransform ScaleX="{Binding PreviewZoom}" ScaleY="{Binding PreviewZoom}" />
-                                            </Image.LayoutTransform>
-                                        </Image>
-                                    </ScrollViewer>
-
-                                    <Border Background="#F8FAFC" CornerRadius="8" Padding="20" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                            BorderBrush="#CBD5E1" BorderThickness="1"
-                                            Visibility="{Binding ShowOfficePreviewPrompt, Converter={StaticResource BoolToVis}}">
-                                        <StackPanel HorizontalAlignment="Center" MaxWidth="320">
-                                            <TextBlock Text="Tài liệu đã sẵn sàng để in ngay" FontWeight="Bold" FontSize="14" Foreground="#1E3A8A" HorizontalAlignment="Center" />
-                                            <TextBlock Text="Bạn có thể bấm IN NGAY bên phải, hoặc bấm nút dưới đây nếu muốn xem hình ảnh từng trang trước khi in."
-                                                       TextWrapping="Wrap" TextAlignment="Center" Foreground="#475569" FontSize="12" Margin="0,6,0,14" />
-                                            <Button Content="👁️ Xem trước từng trang" Command="{Binding GeneratePreviewForSelectedCommand}"
-                                                    Background="#1D4ED8" Foreground="White" Padding="14,7" HorizontalAlignment="Center" />
-                                        </StackPanel>
-                                    </Border>
-                                </Grid>
-                            </Border>
                         </Grid>
                     </Border>
 
-                    <!-- CỘT PHẢI: BƯỚC 3 - TÙY CHỌN IN & IN NGAY -->
-                    <Border Grid.Column="2" Background="White" CornerRadius="8" Padding="12" BorderBrush="#E2E8F0" BorderThickness="1">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
-                            <StackPanel>
-                                <TextBlock Text="3. Chọn kiểu in &amp; Thanh toán" FontWeight="Bold" FontSize="13.5" Foreground="#1E3A8A" Margin="0,0,0,10" />
+                    <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeWE" />
 
-                                <TextBlock Text="Mẫu in cài sẵn (chọn nhanh):" FontSize="12" Foreground="#475569" />
-                                <ComboBox ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" DisplayMemberPath="Name" Margin="0,2,0,8" />
-
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel>
-                                        <TextBlock Text="Máy in:" FontSize="12" Foreground="#475569" />
-                                        <ComboBox ItemsSource="{Binding Printers}" SelectedItem="{Binding SelectedPrinter}" DisplayMemberPath="DisplayName" Margin="0,2,0,0" />
+                    <!-- ==================== CỘT GIỮA: 2. CẤU HÌNH CHI TIẾT LƯỢT IN ==================== -->
+                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
+                        <StackPanel>
+                            <!-- Card 2A: Người yêu cầu & Lớp liên quan -->
+                            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                        <Border Style="{StaticResource StepBadgeBorderStyle}">
+                                            <TextBlock Text="2" Style="{StaticResource StepBadgeTextStyle}" />
+                                        </Border>
+                                        <StackPanel>
+                                            <TextBlock Text="Người yêu cầu &amp; Lớp liên quan" Style="{StaticResource SectionTitleStyle}" />
+                                            <TextBlock Text="Chọn giáo viên hoặc lớp để ghi sổ và tính công nợ tự động" Style="{StaticResource SectionSubTitleStyle}" />
+                                        </StackPanel>
                                     </StackPanel>
-                                    <Button Grid.Column="1" Content="↻" Command="{Binding RefreshPrintersCommand}" VerticalAlignment="Bottom" Margin="6,0,0,0" Padding="10,6" ToolTip="Cập nhật danh sách máy in" />
-                                </Grid>
 
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,6,0">
-                                        <TextBlock Text="Khổ giấy:" FontSize="12" Foreground="#475569" />
-                                        <ComboBox ItemsSource="{Binding PaperOptions}" SelectedItem="{Binding SelectedPaper}" Margin="0,2,0,0" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Text="Số bản in:" FontSize="12" Foreground="#475569" />
-                                        <TextBox Text="{Binding Copies, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,0" />
-                                    </StackPanel>
-                                </Grid>
-
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,6,0">
-                                        <TextBlock Text="Mặt in:" FontSize="12" Foreground="#475569" />
-                                        <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding SelectedDuplex}" Margin="0,2,0,0">
-                                            <ComboBoxItem Content="In 1 mặt" Tag="0" />
-                                            <ComboBoxItem Content="In 2 mặt (lật ngang)" Tag="1" />
-                                            <ComboBoxItem Content="In 2 mặt (lật dọc)" Tag="2" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Text="Kiểu trình bày:" FontSize="12" Foreground="#475569" />
-                                        <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding SelectedLayoutMode}" Margin="0,2,0,0">
-                                            <ComboBoxItem Content="Bình thường (1 trang/mặt)" Tag="standard" />
-                                            <ComboBoxItem Content="Ghép 2 trang / 1 mặt" Tag="2up" />
-                                            <ComboBoxItem Content="Đóng sách gập đôi" Tag="booklet" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                </Grid>
-
-                                <Grid Margin="0,0,0,8">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel Margin="0,0,6,0">
-                                        <TextBlock Text="Màu in:" FontSize="12" Foreground="#475569" />
-                                        <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding SelectedColor}" Margin="0,2,0,0">
-                                            <ComboBoxItem Content="Đen trắng" Tag="0" />
-                                            <ComboBoxItem Content="In màu" Tag="1" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1">
-                                        <TextBlock Text="In bìa giấy riêng:" FontSize="12" Foreground="#475569" />
-                                        <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding CoverMode}" Margin="0,2,0,0">
-                                            <ComboBoxItem Content="Không tách bìa" Tag="0" />
-                                            <ComboBoxItem Content="Bìa trước lấy Khay 2" Tag="1" />
-                                            <ComboBoxItem Content="Bìa trước &amp; sau Khay 2" Tag="2" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                </Grid>
-
-                                <CheckBox Content="Miễn phí (Việc chung của trường)" IsChecked="{Binding IsFree}" Margin="0,2,0,6" />
-
-                                <!-- TÙY CHỌN NÂNG CAO THU GỌN -->
-                                <Expander Header="Tùy chọn nâng cao (khoảng trang, sửa tiền, ghi chú...)" IsExpanded="False" Margin="0,2,0,10">
-                                    <StackPanel Margin="0,6,0,0">
-                                        <Grid Margin="0,0,0,8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Margin="0,0,6,0">
-                                                <TextBlock Text="In từ trang đến trang (vd: 1-4):" FontSize="12" Foreground="#475569" />
-                                                <TextBox Text="{Binding PageRange, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1">
-                                                <TextBlock Text="Lớp liên quan (vd: 10A1):" FontSize="12" Foreground="#475569" />
-                                                <TextBox Text="{Binding RelatedClassesText, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,0" />
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <Grid Margin="0,0,0,8">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Margin="0,0,6,0">
-                                                <TextBlock Text="Nhập tay thành tiền (đ):" FontSize="12" Foreground="#475569" />
-                                                <TextBox Text="{Binding OverrideAmountText, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="1">
-                                                <TextBlock Text="Ghi chú thêm:" FontSize="12" Foreground="#475569" />
-                                                <TextBox Text="{Binding NoteText, UpdateSourceTrigger=PropertyChanged}" Margin="0,2,0,0" />
-                                            </StackPanel>
-                                        </Grid>
-
-                                        <CheckBox Content="In trực tiếp Word / Excel / PowerPoint (nhanh hơn)" IsChecked="{Binding DirectOfficePrint}"
-                                                  FontSize="12" Foreground="#0F766E" />
-                                    </StackPanel>
-                                </Expander>
-
-                                <!-- THÀNH TIỀN NỔI BẬT -->
-                                <Border Background="#F0FDF4" BorderBrush="#86EFAC" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,0,0,10">
                                     <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="155" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <TextBlock Text="Tìm người yêu cầu:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <TextBox Grid.Column="1" Text="{Binding RequesterSearchText, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="Gõ tên không dấu (vd: 'lan', '10a1')..." Margin="0,0,0,8" />
+
+                                        <TextBlock Grid.Row="1" Text="Chọn người yêu cầu:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding FilteredRequesters}" SelectedItem="{Binding SelectedRequester}" Margin="0,0,0,8">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock>
+                                                        <Run Text="[" /><Run Text="{Binding TypeDisplay, Mode=OneWay}" /><Run Text="] " />
+                                                        <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" />
+                                                        <Run Text=" (" /><Run Text="{Binding SubInfo, Mode=OneWay}" /><Run Text=")" />
+                                                    </TextBlock>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+
+                                        <TextBlock Grid.Row="2" Text="Lớp liên quan (tuỳ chọn):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding RelatedClassesText, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="Vd: 10A1, 10A2, 10A3..." Margin="0,0,0,8" />
+
+                                        <TextBlock Grid.Row="3" Text="Chọn nhanh gần đây:" Style="{StaticResource FieldLabelStyle}" Margin="0,2,0,0" />
+                                        <ItemsControl Grid.Row="3" Grid.Column="1" ItemsSource="{Binding RecentRequesters}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Button Content="{Binding Name}"
+                                                            Command="{Binding DataContext.SelectRecentRequesterCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            Style="{StaticResource RecentChipButtonStyle}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 2B: Cấu hình in ấn chuyên nghiệp & Driver Windows -->
+                            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel>
+                                            <TextBlock Text="Cấu hình in ấn &amp; Driver Windows" Style="{StaticResource SectionTitleStyle}" />
+                                            <TextBlock Text="Thay thế Print Dialog Windows — hỗ trợ sâu DEVMODE, Finisher, Ghim &amp; Khay bìa" Style="{StaticResource SectionSubTitleStyle}" />
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <!-- Mẫu cấu hình nhanh (Presets - Thêm / Xóa động) -->
+                                    <Border Style="{StaticResource InsetCardStyle}" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Grid.Column="0" Text="Mẫu cấu hình nhanh:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,8,0" />
+                                                <ComboBox Grid.Column="1" ItemsSource="{Binding Presets}" SelectedItem="{Binding SelectedPreset}" DisplayMemberPath="Name" Margin="0,0,6,0" />
+                                                <Button Grid.Column="2" Content="🗑️ Xóa" Command="{Binding DeleteSelectedPresetCommand}"
+                                                        Style="{StaticResource SubtleDangerButtonStyle}" FontSize="12" Padding="8,5" Margin="0,0,6,0"
+                                                        ToolTip="Xóa mẫu cấu hình đang chọn trong danh sách" />
+                                                <Button Grid.Column="3" Content="➕ Thêm mẫu..." Click="BtnSaveCurrentPreset_Click"
+                                                        Style="{StaticResource TealButtonStyle}" FontSize="12" Padding="10,5" Margin="0,0,6,0"
+                                                        ToolTip="Lưu cấu hình hiện tại thành một mẫu nhanh mới" />
+                                                <Button Grid.Column="4" Content="⚙️ Thiết lập..." Click="BtnOpenPrintConfig_Click"
+                                                        Style="{StaticResource InfoButtonStyle}" FontSize="12" Padding="10,5" />
+                                            </Grid>
+
+                                            <!-- Thanh chọn nhanh 1-chạm động (hỗ trợ bấm ✕ để xóa trực tiếp) -->
+                                            <Grid Margin="0,8,0,0">
+                                                <ItemsControl ItemsSource="{Binding Presets}">
+                                                    <ItemsControl.ItemsPanel>
+                                                        <ItemsPanelTemplate>
+                                                            <WrapPanel Orientation="Horizontal" />
+                                                        </ItemsPanelTemplate>
+                                                    </ItemsControl.ItemsPanel>
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Margin="0,0,6,6">
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <Button Style="{StaticResource QuickPresetChipApplyButtonStyle}"
+                                                                            Content="{Binding Name}"
+                                                                            ToolTip="{Binding Note}"
+                                                                            Command="{Binding DataContext.ApplyQuickPresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}" />
+                                                                    <Border Width="1" Background="#BFDBFE" />
+                                                                    <Button Style="{StaticResource QuickPresetChipDeleteButtonStyle}"
+                                                                            Content="✕"
+                                                                            ToolTip="Xóa mẫu cấu hình này"
+                                                                            Command="{Binding DataContext.DeletePresetCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                            CommandParameter="{Binding}" />
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock Text="Chưa có mẫu cấu hình nhanh nào. Bấm '➕ Thêm mẫu...' để lưu cấu hình hiện tại."
+                                                           FontSize="11.5" FontStyle="Italic" Foreground="{StaticResource TextMutedBrush}">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Presets.Count}" Value="0">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Grid>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Cấu hình in chi tiết -->
+
+                                    <Grid>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="150" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Hàng 0: Máy in + Driver Windows -->
+                                        <TextBlock Text="Máy in:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <Grid Grid.Column="1" Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox Grid.Column="0" ItemsSource="{Binding Printers}" SelectedItem="{Binding SelectedPrinter}" DisplayMemberPath="DisplayName" Margin="0,0,5,0" />
+                                            <Button Grid.Column="1" Content="🔄" Command="{Binding RefreshPrintersCommand}" Style="{StaticResource IconToolButtonStyle}" Margin="0,0,5,0" ToolTip="Quét lại danh sách máy in &amp; Driver" />
+                                            <Button Grid.Column="2" Content="🔧 Driver Windows..." Click="BtnNativeDriverPrefs_Click"
+                                                    Style="{StaticResource DriverButtonStyle}" FontSize="12" Padding="10,5" Margin="0,0,5,0"
+                                                    ToolTip="Mở Printing Preferences chính chủ của hãng (Ricoh/Konica/Canon...)" />
+                                            <Button Grid.Column="3" Content="📋" Command="{Binding OpenPrinterQueueCommand}" Style="{StaticResource IconToolButtonStyle}" Margin="0,0,5,0" ToolTip="Mở hàng đợi lệnh in Windows" />
+                                            <Button Grid.Column="4" Content="⚙️ Cấu hình..." Click="BtnOpenPrintConfig_Click"
+                                                    Style="{StaticResource InfoButtonStyle}" FontSize="12" Padding="10,5" />
+                                        </Grid>
+
+                                        <!-- Hàng 1: Trạng thái Driver sống (tô màu nổi bật khi có DEVMODE tùy chỉnh) -->
+                                        <Border Grid.Row="1" Grid.ColumnSpan="2" CornerRadius="7" BorderThickness="1" Padding="10,7" Margin="0,0,0,10">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#F8FAFC" />
+                                                    <Setter Property="BorderBrush" Value="#E2E8F0" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsCustomDriverExtra}" Value="True">
+                                                            <Setter Property="Background" Value="#F5F3FF" />
+                                                            <Setter Property="BorderBrush" Value="#C4B5FD" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding DriverStatusText}" FontSize="11.5" TextWrapping="Wrap">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#334155" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsCustomDriverExtra}" Value="True">
+                                                                <Setter Property="Foreground" Value="#5B21B6" />
+                                                                <Setter Property="FontWeight" Value="SemiBold" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+
+                                        <!-- Hàng 2: Khổ in (Gốc -> Ra) -->
+                                        <TextBlock Grid.Row="2" Text="Khổ in (Gốc → Ra):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <Grid Grid.Row="2" Grid.Column="1" Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox Grid.Column="0" SelectedValuePath="Tag" SelectedValue="{Binding OriginalPaper}" Width="125" Margin="0,0,6,0">
+                                                <ComboBoxItem Content="🔍 Auto phát hiện" Tag="auto" />
+                                                <ComboBoxItem Content="A4" Tag="A4" />
+                                                <ComboBoxItem Content="A3" Tag="A3" />
+                                                <ComboBoxItem Content="A5" Tag="A5" />
+                                                <ComboBoxItem Content="Letter" Tag="Letter" />
+                                            </ComboBox>
+                                            <TextBlock Grid.Column="1" Text="{Binding DetectedPaperLabel}" Foreground="#64748B" FontSize="11.5" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <TextBlock Grid.Column="2" Text="➔" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                            <ComboBox Grid.Column="3" ItemsSource="{Binding DriverPapers}" SelectedItem="{Binding SelectedDriverPaper}" DisplayMemberPath="DisplayName" Margin="0,0,8,0" />
+                                            <CheckBox Grid.Column="4" Content="Vừa khổ (Fit)" IsChecked="{Binding FitToPaper}" VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <!-- Hàng 3: Màu sắc & Mặt in -->
+                                        <TextBlock Grid.Row="3" Text="Màu sắc &amp; Mặt in:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <Grid Grid.Row="3" Grid.Column="1" Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox Grid.Column="0" SelectedValuePath="Tag" SelectedValue="{Binding SelectedColor}">
+                                                <ComboBoxItem Content="⚫ Đen trắng (Monochrome)" Tag="0" />
+                                                <ComboBoxItem Content="🎨 In màu (Color)" Tag="1" />
+                                            </ComboBox>
+                                            <ComboBox Grid.Column="2" SelectedValuePath="Tag" SelectedValue="{Binding SelectedDuplex}">
+                                                <ComboBoxItem Content="📄 2 mặt - Lật cạnh dài" Tag="1" />
+                                                <ComboBoxItem Content="📄 1 mặt (Đơn)" Tag="0" />
+                                                <ComboBoxItem Content="📄 2 mặt - Lật cạnh ngắn" Tag="2" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <!-- Hàng 4: Bố cục & Ghim -->
+                                        <TextBlock Grid.Row="4" Text="Bố cục &amp; Ghim:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <Grid Grid.Row="4" Grid.Column="1" Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox Grid.Column="0" SelectedValuePath="Tag" SelectedValue="{Binding SelectedLayoutMode}">
+                                                <ComboBoxItem Content="📄 Chuẩn (1 trang / mặt)" Tag="standard" />
+                                                <ComboBoxItem Content="📑 2 trang / mặt (2-Up)" Tag="2up" />
+                                                <ComboBoxItem Content="📖 Sách Booklet (Gập đôi)" Tag="booklet" />
+                                            </ComboBox>
+                                            <ComboBox Grid.Column="2" SelectedValuePath="Tag" SelectedValue="{Binding Staple}">
+                                                <ComboBoxItem Content="❌ Không ghim (theo Driver)" Tag="0" />
+                                                <ComboBoxItem Content="📌 1 ghim góc trái" Tag="1" />
+                                                <ComboBoxItem Content="📌 2 ghim mép gáy" Tag="2" />
+                                                <ComboBoxItem Content="📖 Ghim giữa Booklet" Tag="3" />
+                                            </ComboBox>
+                                        </Grid>
+
+                                        <!-- Hàng 5: Khay giấy (Ruột) -->
+                                        <TextBlock Grid.Row="5" Text="Khay giấy (Ruột):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <ComboBox Grid.Row="5" Grid.Column="1" ItemsSource="{Binding DriverBins}" SelectedItem="{Binding SelectedDriverBin}" DisplayMemberPath="Name" Margin="0,0,0,8" />
+
+                                        <!-- Hàng 6: Tùy chỉnh In Bìa (Có/Không, Khay, Trước/Sau, Số mặt) -->
+                                        <Border Grid.Row="6" Grid.ColumnSpan="2" Style="{StaticResource InsetCardStyle}" Margin="0,0,0,10">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <CheckBox Grid.Column="0" Content="🎨 Có in bìa riêng" IsChecked="{Binding IsCoverEnabled}" FontWeight="Bold" Foreground="#1E293B" VerticalAlignment="Center" />
+                                                    <Border Grid.Column="1" HorizontalAlignment="Right" CornerRadius="10" BorderThickness="1" Padding="10,3">
+                                                        <Border.Style>
+                                                            <Style TargetType="Border">
+                                                                <Setter Property="Background" Value="#F1F5F9" />
+                                                                <Setter Property="BorderBrush" Value="#E2E8F0" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding IsCoverEnabled}" Value="True">
+                                                                        <Setter Property="Background" Value="#F3E8FF" />
+                                                                        <Setter Property="BorderBrush" Value="#D8B4FE" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Border.Style>
+                                                        <TextBlock Text="{Binding CoverStatusSummary}" FontSize="11.5">
+                                                            <TextBlock.Style>
+                                                                <Style TargetType="TextBlock">
+                                                                    <Setter Property="Foreground" Value="#64748B" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding IsCoverEnabled}" Value="True">
+                                                                            <Setter Property="Foreground" Value="#6B21A8" />
+                                                                            <Setter Property="FontWeight" Value="SemiBold" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </TextBlock.Style>
+                                                        </TextBlock>
+                                                    </Border>
+                                                </Grid>
+
+                                                <Grid Visibility="{Binding IsCoverEnabled, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="8" />
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="8" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+
+                                                    <StackPanel Grid.Column="0">
+                                                        <TextBlock Text="Vị trí in bìa" Style="{StaticResource FieldLabelStyle}" FontSize="11.5" Margin="0,0,0,4" />
+                                                        <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding CoverPosition}">
+                                                            <ComboBoxItem Content="🎨 Chỉ bìa trước" Tag="1" />
+                                                            <ComboBoxItem Content="🎨 Chỉ bìa sau" Tag="4" />
+                                                            <ComboBoxItem Content="🎨 Cả bìa trước &amp; sau" Tag="2" />
+                                                            <ComboBoxItem Content="📄 Toàn bộ từ khay bìa" Tag="3" />
+                                                        </ComboBox>
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="2">
+                                                        <TextBlock Text="Khay giấy bìa" Style="{StaticResource FieldLabelStyle}" FontSize="11.5" Margin="0,0,0,4" />
+                                                        <ComboBox ItemsSource="{Binding CoverBins}" SelectedItem="{Binding SelectedCoverBin}" DisplayMemberPath="Name" />
+                                                    </StackPanel>
+
+                                                    <StackPanel Grid.Column="4">
+                                                        <TextBlock Text="Bìa in mấy mặt" Style="{StaticResource FieldLabelStyle}" FontSize="11.5" Margin="0,0,0,4" />
+                                                        <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding CoverDuplex}">
+                                                            <ComboBoxItem Content="📄 1 mặt (Đơn)" Tag="0" />
+                                                            <ComboBoxItem Content="📄 2 mặt - Lật cạnh dài" Tag="1" />
+                                                            <ComboBoxItem Content="📄 2 mặt - Lật cạnh ngắn" Tag="2" />
+                                                        </ComboBox>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- Hàng 7: Chất liệu & DPI Driver -->
+                                        <TextBlock Grid.Row="7" Text="Chất liệu &amp; DPI Driver:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <Grid Grid.Row="7" Grid.Column="1" Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox Grid.Column="0" ItemsSource="{Binding DriverMediaTypes}" SelectedItem="{Binding SelectedMediaType}" DisplayMemberPath="Name" />
+                                            <ComboBox Grid.Column="2" ItemsSource="{Binding DriverResolutions}" SelectedItem="{Binding SelectedResolution}" DisplayMemberPath="Label" />
+                                        </Grid>
+
+                                        <!-- Hàng 8: Hướng, Tỷ lệ & Chia tập -->
+                                        <TextBlock Grid.Row="8" Text="Hướng, Tỷ lệ &amp; Chia tập:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <Grid Grid.Row="8" Grid.Column="1" Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="8" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <ComboBox Grid.Column="0" SelectedValuePath="Tag" SelectedValue="{Binding Orientation}">
+                                                <ComboBoxItem Content="Hướng: Tự động" Tag="auto" />
+                                                <ComboBoxItem Content="Dọc (Portrait)" Tag="portrait" />
+                                                <ComboBoxItem Content="Ngang (Landscape)" Tag="landscape" />
+                                            </ComboBox>
+                                            <ComboBox Grid.Column="2" SelectedValuePath="Tag" SelectedValue="{Binding ScaleMode}" Margin="0,0,8,0">
+                                                <ComboBoxItem Content="Vừa trang (Fit)" Tag="fit" />
+                                                <ComboBoxItem Content="Chỉ thu nhỏ (Shrink)" Tag="shrink" />
+                                                <ComboBoxItem Content="100% (Actual)" Tag="actual" />
+                                                <ComboBoxItem Content="Tùy chỉnh %" Tag="custom" />
+                                            </ComboBox>
+                                            <CheckBox Grid.Column="3" Content="Chia bộ" IsChecked="{Binding Collate}" VerticalAlignment="Center" />
+                                        </Grid>
+
+                                        <!-- Hàng 9: Số bản & Khoảng trang -->
+                                        <TextBlock Grid.Row="9" Text="Số bản &amp; Khoảng trang:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <Grid Grid.Row="9" Grid.Column="1" Margin="0,0,0,8">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="95" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Grid.Column="0" Text="{Binding Copies, UpdateSourceTrigger=PropertyChanged}" FontWeight="SemiBold" Margin="0,0,10,0" />
+                                            <TextBlock Grid.Column="1" Text="Trang:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,6,0" />
+                                            <TextBox Grid.Column="2" Text="{Binding PageRange, UpdateSourceTrigger=PropertyChanged}" ToolTip="Trống = in hết (vd: 1-3, 5)" />
+                                        </Grid>
+
+                                        <TextBlock Grid.Row="10" Grid.Column="1" Text="{Binding PageRangeErrorText}" Foreground="#DC2626" FontWeight="SemiBold" FontSize="11.5"
+                                                   Visibility="{Binding HasPageRangeError, Converter={StaticResource BoolToVis}}" Margin="0,0,0,6" />
+
+                                        <!-- Hàng 11: Ghi chú -->
+                                        <TextBlock Grid.Row="11" Text="Ghi chú:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,10" />
+                                        <TextBox Grid.Row="11" Grid.Column="1" Text="{Binding NoteText, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="Vd: Đề khảo sát chung, tài liệu ôn thi..." Margin="0,0,0,10" />
+
+                                        <!-- Hàng 12: Tóm tắt cấu hình -->
+                                        <Border Grid.Row="12" Grid.ColumnSpan="2" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="7" Padding="10,7">
+                                            <TextBlock Text="{Binding ConfigSummaryText}" Foreground="#1E40AF" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- Card 2C: Thành tiền & Điều chỉnh -->
+                            <Border Style="{StaticResource CardBorderStyle}">
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+
+                                    <Grid Grid.Row="0" Margin="0,0,0,12">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel VerticalAlignment="Center">
-                                            <TextBlock Text="TẠM TÍNH" FontSize="11" FontWeight="Bold" Foreground="#15803D" />
-                                            <TextBlock Text="{Binding CostDetailText}" FontSize="12" Foreground="#166534" TextWrapping="Wrap" />
+                                            <TextBlock Text="Thành tiền &amp; Điều chỉnh" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,6" />
+                                            <TextBlock FontSize="12.5" Foreground="#475569" Margin="0,0,0,3">
+                                                <Run Text="Đơn giá: " /><Run Text="{Binding UnitPriceText, Mode=OneWay}" FontWeight="SemiBold" Foreground="#0F172A" />
+                                            </TextBlock>
+                                            <TextBlock FontSize="12.5" Foreground="#475569">
+                                                <Run Text="Số tờ thực tế: " /><Run Text="{Binding SheetsCalcText, Mode=OneWay}" FontWeight="Bold" Foreground="#1D4ED8" />
+                                            </TextBlock>
                                         </StackPanel>
-                                        <TextBlock Grid.Column="1" Text="{Binding TotalCostAmountText}" FontSize="21" FontWeight="Bold" Foreground="#15803D" VerticalAlignment="Center" Margin="8,0,0,0" />
+
+                                        <Border Grid.Column="1" Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="8" Padding="16,10" VerticalAlignment="Center">
+                                            <StackPanel HorizontalAlignment="Right">
+                                                <TextBlock Text="THÀNH TIỀN TÍNH TOÁN" FontSize="10.5" FontWeight="Bold" Foreground="#047857" HorizontalAlignment="Right" />
+                                                <TextBlock Text="{Binding CalcAmountText}" FontSize="22" FontWeight="Bold" Foreground="#065F46" HorizontalAlignment="Right" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                        </Border>
                                     </Grid>
+
+                                    <Grid Grid.Row="1" Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="175" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Content="Sửa tay số tiền:" IsChecked="{Binding IsOverrideAmount}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#334155" />
+                                        <TextBox Grid.Column="1" Text="{Binding OverrideAmountText, UpdateSourceTrigger=PropertyChanged}"
+                                                 IsEnabled="{Binding IsOverrideAmount}" />
+                                    </Grid>
+
+                                    <Grid Grid.Row="2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="175" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <CheckBox Content="Miễn phí (Việc chung)" IsChecked="{Binding IsFree}" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#334155" />
+                                        <TextBox Grid.Column="1" Text="{Binding FreeReasonText, UpdateSourceTrigger=PropertyChanged}"
+                                                 ToolTip="Nhập lý do miễn phí hoặc sửa giá..." />
+                                    </Grid>
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <GridSplitter Grid.Column="3" Width="8" HorizontalAlignment="Stretch" Background="Transparent" Cursor="SizeWE" />
+
+                    <!-- ==================== CỘT PHẢI: 3. XEM TRƯỚC TRANG ĐỀ & HÀNH ĐỘNG ==================== -->
+                    <Border Grid.Column="4" Style="{StaticResource CardBorderStyle}">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+
+                            <!-- Header cột 3 -->
+                            <Grid Grid.Row="0" Margin="0,0,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <Border Style="{StaticResource StepBadgeBorderStyle}">
+                                    <TextBlock Text="3" Style="{StaticResource StepBadgeTextStyle}" />
                                 </Border>
+                                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                    <TextBlock Text="Xem trước trang đề" Style="{StaticResource SectionTitleStyle}" />
+                                    <TextBlock Text="Kiểm tra nhanh trước khi xuất lệnh in" Style="{StaticResource SectionSubTitleStyle}" />
+                                </StackPanel>
+                                <Border Grid.Column="2" Background="#F1F5F9" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="10" Padding="8,3" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding PreviewPageLabel}" FontSize="11.5" FontWeight="SemiBold" Foreground="#334155" />
+                                </Border>
+                            </Grid>
 
-                                <!-- NÚT HÀNH ĐỘNG CHÍNH -->
-                                <Button Content="🖨️ IN NGAY" Command="{Binding PrintQuickSelectedCommand}"
-                                        Background="#1D4ED8" Foreground="White" FontWeight="Bold" FontSize="14.5" Height="42" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                            <!-- Khung xem trước trang -->
+                            <Border Grid.Row="1" Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="8" Margin="0,0,0,10" ClipToBounds="True">
+                                <Grid>
+                                    <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="10">
+                                        <Border Background="White" BorderBrush="#CBD5E1" BorderThickness="1" HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Image Source="{Binding PreviewImage}" Stretch="Uniform" />
+                                        </Border>
+                                    </ScrollViewer>
 
-                                <Button Content="In tất cả danh sách chờ" Command="{Binding PrintBatchAllCommand}"
-                                        Visibility="{Binding HasMultipleQueueItems, Converter={StaticResource BoolToVis}}"
-                                        Background="#0F766E" Foreground="White" FontWeight="SemiBold" Height="34" HorizontalAlignment="Stretch" Margin="0,0,0,6" />
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                                        <StackPanel.Style>
+                                            <Style TargetType="StackPanel">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PreviewImage}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </StackPanel.Style>
+                                        <TextBlock Text="📄" FontSize="36" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                                        <TextBlock Text="Chưa có trang xem trước" FontWeight="SemiBold" FontSize="13" Foreground="#475569" HorizontalAlignment="Center" />
+                                        <TextBlock Text="Chọn một tài liệu sẵn sàng ở cột Hàng đợi" FontSize="11.5" Foreground="#64748B" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
 
-                                <ProgressBar Value="{Binding BatchProgress}" Maximum="100" Height="6" Margin="0,0,0,8"
-                                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVis}}" />
+                            <!-- Điều hướng trang -->
+                            <Grid Grid.Row="2" Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="◀ Trang trước" Command="{Binding PrevPreviewPageCommand}" Style="{StaticResource SecondaryButtonStyle}" FontSize="12" />
+                                <TextBlock Grid.Column="1" Text="{Binding PreviewPageLabel}" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="12" Foreground="#334155" Margin="10,0" />
+                                <Button Grid.Column="2" Content="Trang sau ▶" Command="{Binding NextPreviewPageCommand}" Style="{StaticResource SecondaryButtonStyle}" FontSize="12" />
+                            </Grid>
+
+                            <!-- Thu phóng & Toàn màn hình -->
+                            <Grid Grid.Row="3" Margin="0,0,0,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="52" />
+                                    <ColumnDefinition Width="64" />
+                                    <ColumnDefinition Width="52" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Button Grid.Column="0" Content="🔍-" Command="{Binding ZoomOutPreviewCommand}" Style="{StaticResource SecondaryButtonStyle}" Padding="4,4" Margin="0,0,5,0" />
+                                <Button Grid.Column="1" Content="{Binding PreviewZoomLabel}" Command="{Binding ZoomResetPreviewCommand}" Style="{StaticResource SecondaryButtonStyle}" Padding="4,4" Margin="0,0,5,0" />
+                                <Button Grid.Column="2" Content="🔍+" Command="{Binding ZoomInPreviewCommand}" Style="{StaticResource SecondaryButtonStyle}" Padding="4,4" Margin="0,0,8,0" />
+                                <Button Grid.Column="3" Content="⛶ Xem lớn toàn màn hình" Click="BtnFullscreenPreview_Click" Style="{StaticResource SoftSkyButtonStyle}" FontWeight="Bold" FontSize="12" />
+                            </Grid>
+
+                            <!-- Nhóm nút thực thi in -->
+                            <StackPanel Grid.Row="4">
+                                <Button Content="🖨️ IN NGAY (THEO DRIVER &amp; CẤU HÌNH)" Command="{Binding ExecuteCurrentPrintCommand}"
+                                        Style="{StaticResource SuccessButtonStyle}" Height="46" FontSize="13.5" Margin="0,0,0,8" />
+
+                                <Button Content="🪟 IN QUA HỘP THOẠI WINDOWS (CTRL+P GỐC)..." Click="BtnPrintWindowsNative_Click"
+                                        Style="{StaticResource IndigoButtonStyle}" Height="38" FontSize="12" Margin="0,0,0,8" />
 
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="8" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <Button Grid.Column="0" Content="Mở bảng in Windows" Command="{Binding OpenWindowsPrintDialogCommand}" Margin="0,0,4,0" Height="34" HorizontalAlignment="Stretch" />
-                                    <Button Grid.Column="1" Content="Chỉ ghi sổ (không in)" Command="{Binding SaveWithoutPrintingCommand}" Margin="4,0,0,0" Height="34" HorizontalAlignment="Stretch" />
+                                    <Button Grid.Column="0" Content="⚙️ Cấu hình chi tiết..." Click="BtnOpenPrintConfig_Click"
+                                            Style="{StaticResource InfoButtonStyle}" Height="34" FontSize="12" />
+                                    <Button Grid.Column="2" Content="💾 Lưu không in" Command="{Binding ExecuteSaveOnlyCommand}"
+                                            Style="{StaticResource SecondaryButtonStyle}" Height="34" FontSize="12" />
                                 </Grid>
                             </StackPanel>
-                        </ScrollViewer>
+                        </Grid>
                     </Border>
                 </Grid>
             </TabItem>
 
-            <!-- ==================== TAB 2: LỊCH SỬ ==================== -->
-            <TabItem Header="📜 Lịch sử">
-                <Border Background="White" CornerRadius="8" Padding="12" Margin="6" BorderBrush="#E2E8F0" BorderThickness="1">
+            <!-- ==================== TAB 2: LỊCH SỬ IN ==================== -->
+            <TabItem Header="📜 Lịch sử in">
+                <Border Style="{StaticResource CardBorderStyle}" Margin="12,10,12,10">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
@@ -358,55 +801,60 @@
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <WrapPanel Margin="0,0,0,10">
-                            <StackPanel Margin="0,0,10,0">
-                                <TextBlock Text="Tìm kiếm:" FontSize="11.5" Foreground="#64748B" />
-                                <TextBox Width="240" Text="{Binding HistorySearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Gõ tên tài liệu, giáo viên hoặc lớp" />
-                            </StackPanel>
-                            <StackPanel Margin="0,0,10,0">
-                                <TextBlock Text="Thu tiền:" FontSize="11.5" Foreground="#64748B" />
-                                <ComboBox Width="155" SelectedValuePath="Tag" SelectedValue="{Binding HistoryPaidFilter}">
-                                    <ComboBoxItem Content="Tất cả" Tag="all" />
-                                    <ComboBoxItem Content="Chưa thu tiền" Tag="unpaid" />
-                                    <ComboBoxItem Content="Đã thu tiền" Tag="paid" />
+                        <Border Style="{StaticResource InsetCardStyle}" Margin="0,0,0,10">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="180" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="Tìm kiếm nhanh:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,8,0" />
+                                <TextBox Grid.Column="1" Text="{Binding HistorySearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tên người, tên đề, máy in..." Margin="0,0,12,0" />
+                                <TextBlock Grid.Column="2" Text="Thời gian:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,8,0" />
+                                <ComboBox Grid.Column="3" SelectedValuePath="Tag" SelectedValue="{Binding HistoryTimeFilter}" Margin="0,0,10,0">
+                                    <ComboBoxItem Content="Toàn bộ" Tag="all" />
+                                    <ComboBoxItem Content="Hôm nay" Tag="today" />
+                                    <ComboBoxItem Content="7 ngày gần nhất" Tag="week" />
+                                    <ComboBoxItem Content="Tháng này" Tag="month" />
                                 </ComboBox>
-                            </StackPanel>
-                            <StackPanel Margin="0,0,10,0">
-                                <TextBlock Text="Máy thực hiện:" FontSize="11.5" Foreground="#64748B" />
-                                <ComboBox Width="170" ItemsSource="{Binding MachineFilterOptions}" SelectedItem="{Binding HistoryMachineFilter}" />
-                            </StackPanel>
-                            <Button Content="↻ Làm mới" Command="{Binding RefreshHistoryCommand}" VerticalAlignment="Bottom" Padding="12,6" />
-                        </WrapPanel>
+                                <Button Grid.Column="4" Content="🔄 Tải lại" Command="{Binding RefreshHistoryCommand}" Style="{StaticResource SecondaryButtonStyle}" Padding="14,5" />
+                            </Grid>
+                        </Border>
 
                         <DataGrid Grid.Row="1" ItemsSource="{Binding HistoryJobs}" SelectedItem="{Binding SelectedHistoryJob}"
-                                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single">
+                                  Style="{StaticResource ModernDataGridStyle}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="STT" Binding="{Binding Id}" Width="55" />
-                                <DataGridTextColumn Header="Thời gian" Binding="{Binding CreatedAt}" Width="140" />
-                                <DataGridTextColumn Header="Máy tính" Binding="{Binding MachineName}" Width="110" />
-                                <DataGridTextColumn Header="Người in" Binding="{Binding RequesterName}" Width="160" />
+                                <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="60" />
+                                <DataGridTextColumn Header="Ngày giờ" Binding="{Binding CreatedAt}" Width="145" />
+                                <DataGridTextColumn Header="Máy tính" Binding="{Binding MachineName}" Width="115" />
+                                <DataGridTextColumn Header="Người in" Binding="{Binding RequesterName}" Width="165" />
+                                <DataGridTextColumn Header="Lớp" Binding="{Binding RelatedClasses}" Width="95" />
                                 <DataGridTextColumn Header="Tên tài liệu" Binding="{Binding Title}" Width="*" />
-                                <DataGridTextColumn Header="Bản" Binding="{Binding Copies}" Width="55" />
-                                <DataGridTextColumn Header="Số tờ" Binding="{Binding Sheets}" Width="65" />
-                                <DataGridTextColumn Header="Khổ" Binding="{Binding Paper}" Width="55" />
-                                <DataGridTextColumn Header="Thành tiền" Binding="{Binding Amount, StringFormat={}{0:N0} đ}" Width="105" />
-                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusDisplay}" Width="85" />
+                                <DataGridTextColumn Header="Trang" Binding="{Binding Pages}" Width="60" />
+                                <DataGridTextColumn Header="Bản" Binding="{Binding Copies}" Width="60" />
+                                <DataGridTextColumn Header="Tờ" Binding="{Binding Sheets}" Width="65" />
+                                <DataGridTextColumn Header="Thành tiền" Binding="{Binding Amount, StringFormat={}{0:N0} đ}" Width="110" />
+                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusDisplay}" Width="90" />
                                 <DataGridTextColumn Header="Thanh toán" Binding="{Binding PaidDisplay}" Width="95" />
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-                            <Button Content="📂 Mở tài liệu đã lưu" Command="{Binding OpenSelectedHistoryFileCommand}" Margin="0,0,8,0" Padding="12,6" />
-                            <Button Content="✅ Đánh dấu đã thu" Command="{Binding MarkSelectedHistoryJobPaidCommand}" Background="#15803D" Foreground="White" Margin="0,0,8,0" Padding="12,6" />
-                            <Button Content="Hủy lượt in này" Command="{Binding CancelSelectedHistoryJobCommand}" Background="#B91C1C" Foreground="White" Padding="12,6" />
+                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+                            <Button Content="📂 Mở file đã lưu" Command="{Binding OpenSelectedHistoryFileCommand}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" />
+                            <Button Content="📁 Mở thư mục chứa" Command="{Binding OpenSelectedHistoryFolderCommand}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" />
+                            <Button Content="🔁 In lại lượt này" Click="BtnReprintHistory_Click" Style="{StaticResource InfoButtonStyle}" Margin="0,0,8,0" />
+                            <Button Content="✅ Đánh dấu đã thu" Command="{Binding MarkSelectedHistoryJobPaidCommand}" Style="{StaticResource SuccessButtonStyle}" Margin="0,0,8,0" />
+                            <Button Content="❌ Hủy lượt in này" Command="{Binding CancelSelectedHistoryJobCommand}" Style="{StaticResource SubtleDangerButtonStyle}" />
                         </StackPanel>
                     </Grid>
                 </Border>
             </TabItem>
 
-            <!-- ==================== TAB 3: THU TIỀN & BÁO CÁO ==================== -->
-            <TabItem Header="💰 Thu tiền &amp; Báo cáo">
-                <Grid Margin="6">
+            <!-- ==================== TAB 3: BÁO CÁO & THU TIỀN ==================== -->
+            <TabItem Header="💰 Báo cáo &amp; Thu tiền">
+                <Grid Margin="12,10,12,10">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
@@ -414,263 +862,341 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <!-- 4 THẺ TỔNG QUAN -->
-                    <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,10">
-                        <Border Background="White" CornerRadius="8" Padding="14" Margin="0,0,8,0" BorderBrush="#E2E8F0" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock Text="Lượt in hôm nay" Foreground="#64748B" FontSize="12" />
-                                <TextBlock Text="{Binding Dashboard.TodayJobs}" FontSize="22" FontWeight="Bold" Foreground="#1E3A8A" />
-                            </StackPanel>
+                    <Grid Grid.Row="0" Margin="0,0,0,10">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="12" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                            <TextBlock Text="{Binding DashboardTodayText}" Foreground="#065F46" FontSize="15" FontWeight="Bold" />
                         </Border>
-                        <Border Background="White" CornerRadius="8" Padding="14" Margin="0,0,8,0" BorderBrush="#E2E8F0" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock Text="Số tờ hôm nay" Foreground="#64748B" FontSize="12" />
-                                <TextBlock Text="{Binding Dashboard.TodaySheets, StringFormat={}{0:N0} tờ}" FontSize="22" FontWeight="Bold" Foreground="#0F766E" />
-                            </StackPanel>
+                        <Border Grid.Column="2" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="10" Padding="16,14">
+                            <TextBlock Text="{Binding DashboardDebtText}" Foreground="#991B1B" FontSize="15" FontWeight="Bold" />
                         </Border>
-                        <Border Background="White" CornerRadius="8" Padding="14" Margin="0,0,8,0" BorderBrush="#E2E8F0" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock Text="Tiền in hôm nay" Foreground="#64748B" FontSize="12" />
-                                <TextBlock Text="{Binding Dashboard.TodayAmount, StringFormat={}{0:N0} đ}" FontSize="22" FontWeight="Bold" Foreground="#15803D" />
-                            </StackPanel>
-                        </Border>
-                        <Border Background="#FEF2F2" CornerRadius="8" Padding="14" BorderBrush="#FECACA" BorderThickness="1">
-                            <StackPanel>
-                                <TextBlock Text="Tổng tiền chưa thu" Foreground="#991B1B" FontSize="12" />
-                                <TextBlock Text="{Binding Dashboard.UnpaidAmount, StringFormat={}{0:N0} đ}" FontSize="22" FontWeight="Bold" Foreground="#B91C1C" />
-                            </StackPanel>
-                        </Border>
-                    </UniformGrid>
+                    </Grid>
 
-                    <!-- BỘ LỌC -->
-                    <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,0,0,8">
-                        <TextBlock Text="Xem theo:" VerticalAlignment="Center" Margin="0,0,8,0" FontWeight="SemiBold" />
-                        <ComboBox Width="180" SelectedValuePath="Tag" SelectedValue="{Binding ReportTimeRange}" Margin="0,0,8,0">
-                            <ComboBoxItem Content="Hôm nay" Tag="today" />
-                            <ComboBoxItem Content="7 ngày gần nhất" Tag="week" />
-                            <ComboBoxItem Content="Tháng này" Tag="month" />
-                            <ComboBoxItem Content="Tất cả thời gian" Tag="all" />
-                        </ComboBox>
-                        <Button Content="↻ Cập nhật" Command="{Binding RefreshReportsCommand}" Padding="12,5" />
-                    </StackPanel>
+                    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12" Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Khoảng thời gian báo cáo:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,10,0" />
+                            <ComboBox Width="190" SelectedValuePath="Tag" SelectedValue="{Binding ReportTimeRange}" Margin="0,0,10,0">
+                                <ComboBoxItem Content="Tháng này" Tag="month" />
+                                <ComboBoxItem Content="Hôm nay" Tag="today" />
+                                <ComboBoxItem Content="7 ngày gần đây" Tag="week" />
+                                <ComboBoxItem Content="Toàn bộ" Tag="all" />
+                            </ComboBox>
+                            <Button Content="🔄 Tải lại số liệu" Command="{Binding RefreshReportsCommand}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,10,0" />
+                            <Button Content="📊 Xuất file Excel tổng hợp ngay" Command="{Binding ExportExcelNowAsyncCommand}" Style="{StaticResource ExcelButtonStyle}" Padding="16,6" />
+                        </StackPanel>
+                    </Border>
 
-                    <!-- BẢNG CÔNG NỢ -->
-                    <DataGrid Grid.Row="2" ItemsSource="{Binding ReportRows}" SelectedItem="{Binding SelectedReportRow}"
-                              AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" Background="White">
-                        <DataGrid.Columns>
-                            <DataGridTextColumn Header="Giáo viên / Lớp" Binding="{Binding Name}" Width="*" />
-                            <DataGridTextColumn Header="Phân loại" Binding="{Binding TypeDisplay}" Width="100" />
-                            <DataGridTextColumn Header="Tổ / Khối" Binding="{Binding DeptOrGrade}" Width="140" />
-                            <DataGridTextColumn Header="Số lượt" Binding="{Binding JobCount}" Width="80" />
-                            <DataGridTextColumn Header="Tổng tờ" Binding="{Binding TotalSheets, StringFormat={}{0:N0}}" Width="95" />
-                            <DataGridTextColumn Header="Tổng tiền" Binding="{Binding TotalAmount, StringFormat={}{0:N0} đ}" Width="130" />
-                            <DataGridTextColumn Header="Đã thu" Binding="{Binding PaidAmount, StringFormat={}{0:N0} đ}" Width="130" />
-                            <DataGridTextColumn Header="Còn nợ" Binding="{Binding DebtAmount, StringFormat={}{0:N0} đ}" Width="130" />
-                        </DataGrid.Columns>
-                    </DataGrid>
+                    <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10">
+                        <DataGrid ItemsSource="{Binding ReportRows}" SelectedItem="{Binding SelectedReportRow}"
+                                  Style="{StaticResource ModernDataGridStyle}">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="60" />
+                                <DataGridTextColumn Header="Họ và tên / Lớp" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="Loại" Binding="{Binding TypeDisplay}" Width="105" />
+                                <DataGridTextColumn Header="Tổ / Khối" Binding="{Binding DeptOrGrade}" Width="140" />
+                                <DataGridTextColumn Header="Số lượt in" Binding="{Binding JobCount}" Width="90" />
+                                <DataGridTextColumn Header="Tổng số tờ" Binding="{Binding TotalSheets, StringFormat={}{0:N0}}" Width="105" />
+                                <DataGridTextColumn Header="Tổng tiền" Binding="{Binding TotalAmount, StringFormat={}{0:N0} đ}" Width="135" />
+                                <DataGridTextColumn Header="Còn nợ (đ)" Binding="{Binding DebtAmount, StringFormat={}{0:N0} đ}" Width="135" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
 
-                    <StackPanel Grid.Row="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-                        <Button Content="🧾 In phiếu thu" Command="{Binding ExportReceiptForSelectedCommand}" Margin="0,0,8,0" Padding="14,7" Background="#1D4ED8" Foreground="White" />
-                        <Button Content="✅ Đã thu hết nợ" Command="{Binding MarkSelectedRequesterPaidCommand}" Margin="0,0,8,0" Padding="14,7" Background="#15803D" Foreground="White" />
-                        <Button Content="📊 Xuất file Excel tổng hợp" Command="{Binding ExportExcelNowCommand}" Padding="14,7" Background="#0F766E" Foreground="White" />
+                    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button Content="✅ ĐÁNH DẤU ĐÃ THU TIỀN CHO NGƯỜI ĐANG CHỌN" Command="{Binding MarkSelectedRequesterPaidCommand}"
+                                Style="{StaticResource PrimaryButtonStyle}" Height="40" FontSize="13" Padding="18,0" Margin="0,0,10,0" />
+                        <Button Content="🧾 XUẤT / IN PHIẾU THU TIỀN" Command="{Binding ExportReceiptForSelectedCommand}"
+                                Style="{StaticResource SuccessButtonStyle}" Height="40" FontSize="13" Padding="18,0" />
                     </StackPanel>
                 </Grid>
             </TabItem>
 
-            <!-- ==================== TAB 4: BẢNG GIÁ ==================== -->
-            <TabItem Header="💲 Bảng giá">
-                <Border Background="White" CornerRadius="8" Padding="14" Margin="6" BorderBrush="#E2E8F0" BorderThickness="1">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+            <!-- ==================== TAB 4: CẤU HÌNH BẢNG GIÁ ==================== -->
+            <TabItem Header="💲 Cấu hình Bảng giá">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                    <StackPanel>
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="1. Quy ước tính tiền in ấn" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Cách tính tiền:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,10,0" />
+                                    <ComboBox Width="340" SelectedValuePath="Tag" SelectedValue="{Binding PricingUnit}" Margin="0,0,10,0">
+                                        <ComboBoxItem Content="Tính theo Tờ giấy thực tế (sheet - Mặc định)" Tag="sheet" />
+                                        <ComboBoxItem Content="Tính theo Mặt in (page - Trang)" Tag="page" />
+                                    </ComboBox>
+                                    <Button Content="💾 Lưu cách tính" Command="{Binding SavePricingUnitCommand}" Style="{StaticResource PrimaryButtonStyle}" Padding="16,6" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
 
-                        <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                            <TextBlock Text="Cách tính tiền:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,8,0" />
-                            <ComboBox Width="230" SelectedValuePath="Tag" SelectedValue="{Binding PricingUnit}" Margin="0,0,16,0">
-                                <ComboBoxItem Content="Tính theo số tờ giấy" Tag="sheet" />
-                                <ComboBoxItem Content="Tính theo số mặt in" Tag="page" />
-                            </ComboBox>
-                            <TextBlock Text="Nhấp đúp vào ô Đơn giá để sửa, sau đó bấm Lưu bảng giá." VerticalAlignment="Center" Foreground="#64748B" FontSize="12" />
-                        </StackPanel>
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel>
+                                <TextBlock Text="2. Bảng đơn giá chi tiết theo Khổ giấy, Mặt in, Màu sắc" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
 
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding PriceRules}" AutoGenerateColumns="False" CanUserAddRows="False">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Khổ giấy" Binding="{Binding Paper}" IsReadOnly="True" Width="120" />
-                                <DataGridTextColumn Header="Màu sắc" Binding="{Binding ColorDisplay}" IsReadOnly="True" Width="140" />
-                                <DataGridTextColumn Header="Mặt in" Binding="{Binding DuplexDisplay}" IsReadOnly="True" Width="140" />
-                                <DataGridTextColumn Header="Đơn giá (đ)" Binding="{Binding PricePerUnit, UpdateSourceTrigger=PropertyChanged}" Width="180" />
-                                <DataGridTextColumn Header="Đơn vị" Binding="{Binding UnitDisplay}" IsReadOnly="True" Width="120" />
-                            </DataGrid.Columns>
-                        </DataGrid>
+                                <DataGrid Height="290" ItemsSource="{Binding PriceRules}" SelectedItem="{Binding SelectedPriceRule}"
+                                          Style="{StaticResource ModernDataGridStyle}" Margin="0,0,0,12">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="65" />
+                                        <DataGridTextColumn Header="Khổ giấy" Binding="{Binding Paper}" Width="120" />
+                                        <DataGridTextColumn Header="Màu sắc" Binding="{Binding ColorDisplay}" Width="140" />
+                                        <DataGridTextColumn Header="Chế độ mặt" Binding="{Binding DuplexDisplay}" Width="140" />
+                                        <DataGridTextColumn Header="Đơn giá hiện tại (đ)" Binding="{Binding PricePerUnit, StringFormat={}{0:N0}}" Width="180" />
+                                        <DataGridTextColumn Header="Đơn vị" Binding="{Binding UnitDisplay}" Width="120" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
 
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
-                            <Button Content="Khôi phục giá mặc định" Command="{Binding ResetPriceRulesCommand}" Margin="0,0,8,0" Padding="12,6" />
-                            <Button Content="💾 Lưu bảng giá" Command="{Binding SavePriceRulesCommand}" Background="#1D4ED8" Foreground="White" Padding="16,6" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
+                                    <TextBlock Text="Sửa đơn giá cho dòng đang chọn:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,10,0" />
+                                    <TextBox Width="120" Text="{Binding EditPriceValue, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,10,0" />
+                                    <Button Content="💾 CẬP NHẬT ĐƠN GIÁ NÀY" Command="{Binding SaveSelectedPriceAmountCommand}" Style="{StaticResource SuccessButtonStyle}" Padding="14,6" Margin="0,0,10,0" />
+                                    <Button Content="↺ Khôi phục bảng giá chuẩn" Command="{Binding ResetPriceRulesCommand}" Style="{StaticResource SecondaryButtonStyle}" Padding="14,6" />
+                                </StackPanel>
+
+                                <Border Style="{StaticResource InsetCardStyle}">
+                                    <StackPanel>
+                                        <TextBlock Text="Thêm quy tắc giá mới" FontWeight="Bold" FontSize="12.5" Foreground="#334155" Margin="0,0,0,8" />
+                                        <WrapPanel VerticalAlignment="Center">
+                                            <TextBlock Text="Khổ giấy:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,6,0" />
+                                            <ComboBox Width="95" SelectedValuePath="Content" SelectedValue="{Binding NewPricePaper}" Margin="0,0,12,0">
+                                                <ComboBoxItem Content="A4" />
+                                                <ComboBoxItem Content="A3" />
+                                                <ComboBoxItem Content="A5" />
+                                            </ComboBox>
+                                            <TextBlock Text="Màu:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,6,0" />
+                                            <ComboBox Width="120" SelectedValuePath="Tag" SelectedValue="{Binding NewPriceColor}" Margin="0,0,12,0">
+                                                <ComboBoxItem Content="Đen trắng" Tag="0" />
+                                                <ComboBoxItem Content="In màu" Tag="1" />
+                                            </ComboBox>
+                                            <TextBlock Text="Mặt:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,6,0" />
+                                            <ComboBox Width="105" SelectedValuePath="Tag" SelectedValue="{Binding NewPriceDuplex}" Margin="0,0,12,0">
+                                                <ComboBoxItem Content="1 mặt" Tag="0" />
+                                                <ComboBoxItem Content="2 mặt" Tag="1" />
+                                            </ComboBox>
+                                            <TextBlock Text="Đơn giá (đ):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,6,0" />
+                                            <TextBox Width="100" Text="{Binding NewPriceVal}" Margin="0,0,12,0" />
+                                            <Button Content="➕ Thêm quy tắc giá" Command="{Binding AddNewPriceRuleCommand}" Style="{StaticResource PrimaryButtonStyle}" Padding="14,6" />
+                                        </WrapPanel>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
             </TabItem>
 
-            <!-- ==================== TAB 5: ĐỒNG BỘ MÁY ==================== -->
-            <TabItem Header="☁️ Đồng bộ máy">
-                <Border Background="White" CornerRadius="8" Padding="16" Margin="6" BorderBrush="#E2E8F0" BorderThickness="1">
-                    <Grid>
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                        </Grid.RowDefinitions>
+            <!-- ==================== TAB 5: ĐỒNG BỘ 2 MÁY Ở XA ==================== -->
+            <TabItem Header="☁️ Đồng bộ 2 máy ở xa">
+                <Grid Margin="14,12">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                        <StackPanel Grid.Row="0" Margin="0,0,0,14">
-                            <TextBlock Text="Đồng bộ dữ liệu giữa 2 hoặc nhiều máy tính" FontSize="15.5" FontWeight="Bold" Foreground="#1E3A8A" />
-                            <TextBlock Text="Chọn cùng một thư mục trên Google Drive hoặc OneDrive trên các máy. Khi một máy in hoặc thu tiền, máy kia sẽ tự động cập nhật theo."
-                                       Foreground="#475569" TextWrapping="Wrap" Margin="0,4,0,0" />
-                        </StackPanel>
-
-                        <Grid Grid.Row="1" Margin="0,0,0,12">
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="190" />
-                                <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="Auto" />
-                            </Grid.ColumnDefinitions>
-                            <TextBlock Text="Thư mục Drive dùng chung:" VerticalAlignment="Center" FontWeight="SemiBold" />
-                            <TextBox Grid.Column="1" Text="{Binding CloudSyncFolder, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,8,0" />
-                            <Button Grid.Column="2" Content="📁 Chọn thư mục..." Click="BtnPickCloudFolder_Click" Padding="12,5" />
-                        </Grid>
-
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,0,0,14">
-                            <CheckBox Content="Tự động đồng bộ khi có thay đổi" IsChecked="{Binding CloudAutoSync}" VerticalAlignment="Center" Margin="0,0,18,0" />
-                            <Button Content="☁️ Đồng bộ ngay" Command="{Binding SyncNowCommand}" Background="#1D4ED8" Foreground="White" Margin="0,0,8,0" Padding="14,6" />
-                            <Button Content="📤 Gửi dữ liệu sang máy mới" Command="{Binding ExportAllForNewMachineCommand}" Background="#0F766E" Foreground="White" Padding="14,6"
-                                    ToolTip="Bấm 1 lần trên máy đang có dữ liệu cũ để chia sẻ toàn bộ danh sách giáo viên, lớp và lịch sử in cho máy mới" />
-                        </StackPanel>
-
-                        <Expander Grid.Row="3" Header="Xem chi tiết hoạt động đồng bộ" IsExpanded="False" VerticalAlignment="Top">
-                            <ListBox Height="260" ItemsSource="{Binding SyncLogs}" BorderBrush="#CBD5E1" BorderThickness="1" Margin="0,8,0,0" />
-                        </Expander>
-                    </Grid>
-                </Border>
-            </TabItem>
-
-            <!-- ==================== TAB 6: CÀI ĐẶT ==================== -->
-            <TabItem Header="⚙️ Cài đặt">
-                <Grid Margin="6">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="430" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-
-                    <!-- THÔNG TIN TRƯỜNG & SAO LƯU -->
-                    <Border Grid.Column="0" Background="White" CornerRadius="8" Padding="14" Margin="0,0,8,0" BorderBrush="#E2E8F0" BorderThickness="1">
+                    <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
                         <StackPanel>
-                            <TextBlock Text="Thông tin &amp; Nơi lưu tài liệu" FontWeight="Bold" FontSize="14" Foreground="#1E3A8A" Margin="0,0,0,10" />
-
-                            <TextBlock Text="Tên trường (in trên phiếu thu):" FontSize="12" Foreground="#475569" />
-                            <TextBox Text="{Binding SchoolNameSetting}" Margin="0,2,0,8" />
-
-                            <TextBlock Text="Thư mục lưu bản sao tài liệu đã in:" FontSize="12" Foreground="#475569" />
-                            <Grid Margin="0,2,0,8">
+                            <TextBlock Text="Cấu hình Đồng bộ giữa 2 hoặc nhiều máy (Google Drive / OneDrive)" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
                                 <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="200" />
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <TextBox Text="{Binding StorageDirSetting}" Margin="0,0,6,0" />
-                                <Button Grid.Column="1" Content="Chọn..." Click="BtnPickStorageFolder_Click" Padding="10,4" />
+
+                                <TextBlock Text="Tên máy tính này:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,10" />
+                                <TextBlock Grid.Column="1" FontWeight="Bold" Foreground="#1D4ED8" FontSize="13" Margin="0,0,0,10">
+                                    <Run Text="{Binding MachineNameDisplay, Mode=OneWay}" /><Run Text=" (tự động nhận diện)" FontWeight="Normal" Foreground="#64748B" />
+                                </TextBlock>
+
+                                <TextBlock Grid.Row="1" Text="Thư mục đồng bộ đám mây:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,10" />
+                                <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding CloudSyncFolder, UpdateSourceTrigger=PropertyChanged}"
+                                         ToolTip="Trỏ tới thư mục Google Drive hoặc OneDrive (vd: D:\GoogleDrive\InAn_DongBo)..." Margin="0,0,8,10" />
+                                <Button Grid.Row="1" Grid.Column="2" Content="📁 Chọn thư mục..." Click="BtnPickCloudFolder_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,0,10" />
+
+                                <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal">
+                                    <CheckBox Content="Tự động đồng bộ ngầm khi có thay đổi (Delta Sync)" IsChecked="{Binding CloudAutoSync}" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,18,0" />
+                                    <Button Content="💾 Lưu cấu hình thư mục" Command="{Binding SaveCloudSyncSettingsCommand}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" />
+                                    <Button Content="📤 Xuất dữ liệu cho máy mới" Command="{Binding ExportAllForNewMachineCommand}" Style="{StaticResource TealButtonStyle}" />
+                                </StackPanel>
                             </Grid>
-
-                            <TextBlock Text="File Excel tổng hợp:" FontSize="12" Foreground="#475569" />
-                            <Grid Margin="0,2,0,10">
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBox Text="{Binding ExcelPathSetting}" Margin="0,0,6,0" />
-                                <Button Grid.Column="1" Content="Chọn..." Click="BtnPickExcelFile_Click" Padding="10,4" />
-                            </Grid>
-
-                            <Button Content="💾 Lưu cài đặt" Command="{Binding SaveGeneralSettingsCommand}" Background="#1D4ED8" Foreground="White" Padding="14,6" Margin="0,0,0,16" />
-
-                            <Separator Margin="0,0,0,12" />
-                            <TextBlock Text="Sao lưu &amp; Khôi phục dữ liệu" FontWeight="Bold" FontSize="14" Foreground="#1E3A8A" Margin="0,0,0,8" />
-                            <TextBlock Text="Nên sao lưu định kỳ để tránh mất sổ khi đổi hoặc cài lại máy tính." FontSize="12" Foreground="#64748B" TextWrapping="Wrap" Margin="0,0,0,10" />
-
-                            <Button Content="💾 Sao lưu dữ liệu ra file" Command="{Binding BackupDatabaseNowCommand}" Background="#0F766E" Foreground="White" Padding="12,6" Margin="0,0,0,6" />
-                            <Button Content="♻️ Khôi phục dữ liệu từ bản sao lưu..." Click="BtnRestoreBackup_Click" Padding="12,6" />
                         </StackPanel>
                     </Border>
 
-                    <!-- DANH SÁCH GIÁO VIÊN & LỚP -->
-                    <Border Grid.Column="1" Background="White" CornerRadius="8" Padding="14" BorderBrush="#E2E8F0" BorderThickness="1">
+                    <Button Grid.Row="1" Content="🔄 ĐỒNG BỘ 2 CHIỀU NGAY BÂY GIỜ" Command="{Binding SyncNowCommand}"
+                            Style="{StaticResource InfoButtonStyle}" Height="46" FontSize="14.5" Margin="0,0,0,12" />
+
+                    <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
-                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
-
-                            <TextBlock Grid.Row="0" Text="Danh sách Giáo viên &amp; Lớp học" FontWeight="Bold" FontSize="14" Foreground="#1E3A8A" Margin="0,0,0,8" />
-
-                            <WrapPanel Grid.Row="1" Margin="0,0,0,10">
-                                <StackPanel Margin="0,0,6,4">
-                                    <TextBlock Text="Loại:" FontSize="11" Foreground="#64748B" />
-                                    <ComboBox Width="105" SelectedValuePath="Tag" SelectedValue="{Binding NewReqType}">
-                                        <ComboBoxItem Content="Giáo viên" Tag="teacher" />
-                                        <ComboBoxItem Content="Lớp học" Tag="class" />
-                                        <ComboBoxItem Content="Khác" Tag="other" />
-                                    </ComboBox>
-                                </StackPanel>
-                                <StackPanel Margin="0,0,6,4">
-                                    <TextBlock Text="Họ tên hoặc Tên lớp:" FontSize="11" Foreground="#64748B" />
-                                    <TextBox Width="190" Text="{Binding NewReqName, UpdateSourceTrigger=PropertyChanged}" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,6,4">
-                                    <TextBlock Text="Tổ chuyên môn / Khối:" FontSize="11" Foreground="#64748B" />
-                                    <TextBox Width="130" Text="{Binding NewReqDeptOrGrade, UpdateSourceTrigger=PropertyChanged}" />
-                                </StackPanel>
-                                <StackPanel Margin="0,0,6,4">
-                                    <TextBlock Text="Sĩ số:" FontSize="11" Foreground="#64748B" />
-                                    <TextBox Width="60" Text="{Binding NewReqStudentCount}" />
-                                </StackPanel>
-                                <Button Content="➕ Thêm" Command="{Binding AddRequesterCommand}" Background="#1D4ED8" Foreground="White" Padding="12,5" VerticalAlignment="Bottom" Margin="0,0,0,4" />
-                            </WrapPanel>
-
-                            <DataGrid Grid.Row="2" ItemsSource="{Binding ManageRequesters}" SelectedItem="{Binding SelectedManageRequester}"
-                                      AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
-                                <DataGrid.Columns>
-                                    <DataGridTextColumn Header="STT" Binding="{Binding Id}" Width="55" />
-                                    <DataGridTextColumn Header="Tên" Binding="{Binding Name}" Width="*" />
-                                    <DataGridTextColumn Header="Loại" Binding="{Binding TypeDisplay}" Width="95" />
-                                    <DataGridTextColumn Header="Tổ chuyên môn" Binding="{Binding Department}" Width="140" />
-                                    <DataGridTextColumn Header="Khối" Binding="{Binding Grade}" Width="65" />
-                                    <DataGridTextColumn Header="Sĩ số" Binding="{Binding StudentCount}" Width="75" />
-                                </DataGrid.Columns>
-                            </DataGrid>
-
-                            <WrapPanel Grid.Row="3" Margin="0,10,0,0">
-                                <ComboBox Width="130" SelectedValuePath="Tag" SelectedValue="{Binding ManageRequesterFilter}" Margin="0,0,8,0">
-                                    <ComboBoxItem Content="Tất cả" Tag="all" />
-                                    <ComboBoxItem Content="Chỉ Giáo viên" Tag="teacher" />
-                                    <ComboBoxItem Content="Chỉ Lớp học" Tag="class" />
-                                </ComboBox>
-                                <Button Content="📥 Nhập DS Giáo viên (Excel)" Click="BtnImportTeachers_Click" Margin="0,0,6,0" Padding="10,5" />
-                                <Button Content="📥 Nhập DS Lớp (Excel)" Click="BtnImportClasses_Click" Margin="0,0,6,0" Padding="10,5" />
-                                <Button Content="📄 Tải file mẫu Excel" Click="BtnExportSampleTeacher_Click" Margin="0,0,6,0" Padding="10,5" />
-                                <Button Content="Ẩn mục đang chọn" Command="{Binding DeactivateSelectedRequesterCommand}" Background="#B91C1C" Foreground="White" Padding="10,5" />
-                            </WrapPanel>
+                            <TextBlock Text="Nhật ký đồng bộ đám mây" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,8" />
+                            <ListBox Grid.Row="1" ItemsSource="{Binding SyncLogs}" Background="#0F172A" Foreground="#A3E635" BorderBrush="#1E293B" FontFamily="Consolas" FontSize="12" Padding="8" />
                         </Grid>
                     </Border>
                 </Grid>
             </TabItem>
+
+            <!-- ==================== TAB 6: CÀI ĐẶT & DANH MỤC ==================== -->
+            <TabItem Header="⚙️ Cài đặt &amp; Danh mục">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="14,12">
+                    <StackPanel>
+                        <!-- PHẦN 1: CÀI ĐẶT HỆ THỐNG & ĐỘNG CƠ DRIVER -->
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <TextBlock Text="1. Thư mục lưu trữ, File Excel &amp; Động cơ Driver in ấn" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,12" />
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="260" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+
+                                    <TextBlock Text="Thư mục lưu trữ bản sao đề in (DeDaIn):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,10" />
+                                    <TextBox Grid.Column="1" Text="{Binding StorageDirSetting}" Margin="0,0,8,10" />
+                                    <Button Grid.Column="2" Content="📁 Chọn thư mục..." Click="BtnPickStorageFolder_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,0,10" />
+
+                                    <TextBlock Grid.Row="1" Text="Đường dẫn file Excel tổng hợp:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,10" />
+                                    <TextBox Grid.Row="1" Grid.Column="1" Text="{Binding ExcelPathSetting}" Margin="0,0,8,10" />
+                                    <Button Grid.Row="1" Grid.Column="2" Content="📄 Chọn file..." Click="BtnPickExcelFile_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,0,10" />
+
+                                    <TextBlock Grid.Row="2" Text="Tên trường (trên phiếu thu):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,10" />
+                                    <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding SchoolNameSetting}" Margin="0,0,8,10" />
+
+                                    <TextBlock Grid.Row="3" Text="Động cơ in mặc định:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,10" />
+                                    <ComboBox Grid.Row="3" Grid.Column="1" SelectedValuePath="Tag" SelectedValue="{Binding PrintEngineSetting}" Margin="0,0,8,10">
+                                        <ComboBoxItem Content="🚀 Windows Driver GDI (Full DEVMODE / Finisher / Ghim)" Tag="gdi" />
+                                        <ComboBoxItem Content="📄 SumatraPDF Silent (Dự phòng)" Tag="sumatra" />
+                                    </ComboBox>
+
+                                    <TextBlock Grid.Row="4" Text="Độ phân giải render GDI (DPI):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                    <TextBox Grid.Row="4" Grid.Column="1" Width="130" HorizontalAlignment="Left" Text="{Binding GdiRenderDpiSetting}" Margin="0,0,8,12" />
+
+                                    <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal">
+                                        <Button Content="💾 Lưu cài đặt hệ thống" Command="{Binding SaveGeneralSettingsCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,10,0" />
+                                        <Button Content="🧪 Mở công cụ kiểm tra máy in &amp; Driver" Click="BtnOpenPrinterTest_Click" Style="{StaticResource DriverButtonStyle}" />
+                                    </StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- PHẦN 2: DANH MỤC LỚP & SĨ SỐ -->
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="2. Quản lý Danh mục Lớp học &amp; Sĩ số" Style="{StaticResource SectionTitleStyle}" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <Button Content="📥 Nhập từ Excel (.xlsx)" Click="BtnImportClasses_Click" Style="{StaticResource ExcelButtonStyle}" Margin="0,0,8,0" />
+                                        <Button Content="📄 Tải file mẫu" Click="BtnExportSampleClass_Click" Style="{StaticResource SecondaryButtonStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <DataGrid Height="220" ItemsSource="{Binding ClassList}" SelectedItem="{Binding SelectedClassRow}"
+                                          Style="{StaticResource ModernDataGridStyle}" Margin="0,0,0,10">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="60" />
+                                        <DataGridTextColumn Header="Khối" Binding="{Binding Grade}" Width="80" />
+                                        <DataGridTextColumn Header="Tên lớp" Binding="{Binding Name}" Width="*" />
+                                        <DataGridTextColumn Header="Sĩ số học sinh" Binding="{Binding StudentCount}" Width="130" />
+                                        <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="200" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Sửa sĩ số cho lớp đang chọn:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,10,0" />
+                                    <TextBox Width="90" Text="{Binding EditClassStudentCount}" Margin="0,0,10,0" />
+                                    <Button Content="💾 Cập nhật sĩ số" Command="{Binding SaveClassStudentCountCommand}" Style="{StaticResource PrimaryButtonStyle}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- PHẦN 3: DANH MỤC GIÁO VIÊN -->
+                        <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                            <StackPanel>
+                                <Grid Margin="0,0,0,10">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="3. Quản lý Danh mục Giáo viên" Style="{StaticResource SectionTitleStyle}" />
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                        <Button Content="📥 Nhập từ Excel (.xlsx)" Click="BtnImportTeachers_Click" Style="{StaticResource ExcelButtonStyle}" Margin="0,0,8,0" />
+                                        <Button Content="📄 Tải file mẫu" Click="BtnExportSampleTeacher_Click" Style="{StaticResource SecondaryButtonStyle}" />
+                                    </StackPanel>
+                                </Grid>
+
+                                <DataGrid Height="220" ItemsSource="{Binding TeacherList}" SelectedItem="{Binding SelectedTeacherRow}"
+                                          Style="{StaticResource ModernDataGridStyle}" Margin="0,0,0,10">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="ID" Binding="{Binding Id}" Width="60" />
+                                        <DataGridTextColumn Header="Họ và tên giáo viên" Binding="{Binding Name}" Width="*" />
+                                        <DataGridTextColumn Header="Tổ chuyên môn" Binding="{Binding Department}" Width="200" />
+                                        <DataGridTextColumn Header="Ghi chú" Binding="{Binding Note}" Width="200" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2*" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox Grid.Column="0" Text="{Binding NewTeacherName, UpdateSourceTrigger=PropertyChanged}" ToolTip="Họ và tên giáo viên..." Margin="0,0,8,0" />
+                                    <TextBox Grid.Column="1" Text="{Binding NewTeacherDept, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tổ chuyên môn..." Margin="0,0,8,0" />
+                                    <Button Grid.Column="2" Content="➕ Thêm giáo viên" Command="{Binding AddNewTeacherCommand}" Style="{StaticResource PrimaryButtonStyle}" Margin="0,0,8,0" />
+                                    <Button Grid.Column="3" Content="🗑️ Xóa GV đang chọn" Command="{Binding DeleteSelectedTeacherCommand}" Style="{StaticResource SubtleDangerButtonStyle}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- PHẦN 4: SAO LƯU & KHÔI PHỤC -->
+                        <Border Style="{StaticResource CardBorderStyle}">
+                            <StackPanel>
+                                <TextBlock Text="4. An toàn dữ liệu: Sao lưu &amp; Khôi phục CSDL" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="💾 Sao lưu dữ liệu CSDL ngay (.bak)" Command="{Binding BackupDatabaseNowCommand}" Style="{StaticResource PrimaryButtonStyle}" Padding="16,7" Margin="0,0,10,0" />
+                                    <Button Content="♻️ Khôi phục CSDL từ file sao lưu..." Click="BtnRestoreBackup_Click" Style="{StaticResource SecondaryButtonStyle}" Padding="16,7" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
         </TabControl>
 
-        <!-- THANH TRẠNG THÁI -->
-        <Border Grid.Row="2" Background="#E2E8F0" Padding="12,6" BorderBrush="#CBD5E1" BorderThickness="0,1,0,0">
-            <TextBlock Text="{Binding StatusMessage}" FontSize="12" Foreground="#1E293B" />
+        <!-- ==================== STATUS BAR ==================== -->
+        <Border Grid.Row="2" Background="{StaticResource CardBgBrush}" Padding="16,7" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding StatusMessage}" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Text="{Binding StatusBarInfo}" FontSize="11.5" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" Margin="16,0,0,0" />
+            </Grid>
         </Border>
     </Grid>
 </Window>

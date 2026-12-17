@@ -1,0 +1,270 @@
+<Window x:Class="QuanLyInAn.Wpf.Windows.PrintConfigWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Thiết lập cấu hình in &amp; Tùy biến Driver Windows"
+        Icon="pack://application:,,,/Resources/icon.ico"
+        Height="760" Width="880"
+        MinHeight="660" MinWidth="780"
+        WindowStartupLocation="CenterOwner"
+        Background="{StaticResource CanvasBgBrush}"
+        FontFamily="Segoe UI"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
+        TextOptions.TextFormattingMode="Display">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0" Margin="14,14,14,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- 1. HEADER & DRIVER BANNER -->
+            <Border Grid.Row="0" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <Grid Margin="0,0,0,6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="TxtPrinterName" Text="🖨️ Máy in: (Chưa chọn)" FontSize="14.5" FontWeight="Bold" Foreground="#0F172A" VerticalAlignment="Center" />
+                        <Border x:Name="BadgeDriver" Grid.Column="1" Background="#E2E8F0" CornerRadius="12" Padding="12,4">
+                            <TextBlock x:Name="TxtDriverBadge" Text="Mặc định Driver" FontSize="11.5" FontWeight="Bold" Foreground="#334155" />
+                        </Border>
+                    </Grid>
+
+                    <Border Style="{StaticResource InsetCardStyle}" Padding="10,7" Margin="0,0,0,10">
+                        <TextBlock x:Name="TxtDriverCaps" Text="Đang đọc thông số phần cứng từ driver Windows..." FontSize="11.5" Foreground="#475569" TextWrapping="Wrap" />
+                    </Border>
+
+                    <WrapPanel>
+                        <Button Content="🔧 Tùy chỉnh Driver gốc (Windows Preferences)..." Click="BtnNativePrefs_Click"
+                                Style="{StaticResource DriverButtonStyle}" Margin="0,0,8,4"
+                                ToolTip="Mở hộp thoại Printing Preferences chính chủ của hãng (Ricoh/Konica/Canon...) để chỉnh Dập ghim, Đục lỗ, Khay giấy, Finisher..." />
+                        <Button Content="🖥️ Thuộc tính phần cứng" Click="BtnDeviceProps_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,4" />
+                        <Button Content="📋 Hàng đợi in" Click="BtnOpenQueue_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,4" />
+                        <Button Content="↺ Mặc định Driver" Click="BtnResetDriver_Click" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,0,4" />
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- 2. QUẢN LÝ PRESETS -->
+            <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Margin="0,0,0,10">
+                <StackPanel>
+                    <TextBlock Text="Quản lý Mẫu cấu hình đã cài sẵn (Presets — Lưu cả cấu hình Driver)" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="135" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Text="Chọn mẫu có sẵn:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                        <ComboBox x:Name="CbPresets" Grid.Column="1" Grid.ColumnSpan="2" DisplayMemberPath="Name" SelectionChanged="CbPresets_SelectionChanged" Margin="0,0,8,8" />
+                        <Button Grid.Column="3" Content="🗑️ Xóa mẫu" Click="BtnDeletePreset_Click" Style="{StaticResource SubtleDangerButtonStyle}" Margin="0,0,0,8" />
+
+                        <TextBlock Grid.Row="1" Text="Tên mẫu mới:" Style="{StaticResource FieldLabelStyle}" />
+                        <TextBox x:Name="TxtPresetName" Grid.Row="1" Grid.Column="1" ToolTip="Ví dụ: Đề thi A4 1 ghim Ricoh, Giáo trình bìa khay 2..." Margin="0,0,8,0" />
+                        <Button Grid.Row="1" Grid.Column="2" Content="💾 Lưu thành Mẫu mới" Click="BtnSavePreset_Click" Style="{StaticResource TealButtonStyle}" Margin="0,0,6,0" />
+                        <Button Grid.Row="1" Grid.Column="3" Content="🔄 Cập nhật mẫu đang chọn" Click="BtnUpdatePreset_Click" Style="{StaticResource SoftSkyButtonStyle}" />
+                    </Grid>
+                </StackPanel>
+            </Border>
+
+            <!-- 3. 4 TABS CẤU HÌNH CHI TIẾT -->
+            <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="0">
+                <TabControl Style="{StaticResource ModernTabControlStyle}">
+                    <!-- TAB 1: GIẤY, KHAY & CO GIÃN -->
+                    <TabItem Header="1. 📄 Giấy, Khay &amp; Co giãn">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Text="Khổ file gốc:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                <ComboBox x:Name="CbOrigPaper" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12">
+                                    <ComboBoxItem Content="🔍 Tự động phát hiện từ file" Tag="auto" />
+                                    <ComboBoxItem Content="A4 (210 x 297 mm)" Tag="A4" />
+                                    <ComboBoxItem Content="A3 (297 x 420 mm)" Tag="A3" />
+                                    <ComboBoxItem Content="A5 (148 x 210 mm)" Tag="A5" />
+                                    <ComboBoxItem Content="Letter (8.5 x 11 inch)" Tag="Letter" />
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="1" Text="Khổ giấy Driver (Đích):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                <ComboBox x:Name="CbPaper" Grid.Row="1" Grid.Column="1" DisplayMemberPath="DisplayName" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12" />
+
+                                <TextBlock Grid.Row="2" Text="Khay nạp giấy (Paper Source):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                <ComboBox x:Name="CbTray" Grid.Row="2" Grid.Column="1" DisplayMemberPath="Name" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12" />
+
+                                <TextBlock Grid.Row="3" Text="Loại giấy / Chất liệu (Media):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                <ComboBox x:Name="CbMediaType" Grid.Row="3" Grid.Column="1" DisplayMemberPath="Name" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12" />
+
+                                <TextBlock Grid.Row="4" Text="Hướng giấy in:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                <ComboBox x:Name="CbOrientation" Grid.Row="4" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12">
+                                    <ComboBoxItem Content="Tự động theo từng trang file gốc" Tag="auto" />
+                                    <ComboBoxItem Content="Dọc (Portrait)" Tag="portrait" />
+                                    <ComboBoxItem Content="Ngang (Landscape)" Tag="landscape" />
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="5" Text="Tỷ lệ &amp; Co giãn trang:" Style="{StaticResource FieldLabelStyle}" />
+                                <Grid Grid.Row="5" Grid.Column="1">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="95" />
+                                    </Grid.ColumnDefinitions>
+                                    <ComboBox x:Name="CbScaleMode" SelectedValuePath="Tag" SelectionChanged="CbScaleMode_SelectionChanged" Margin="0,0,8,0">
+                                        <ComboBoxItem Content="Co giãn vừa vùng in (Fit)" Tag="fit" />
+                                        <ComboBoxItem Content="Chỉ thu nhỏ nếu trang quá lớn (Shrink)" Tag="shrink" />
+                                        <ComboBoxItem Content="Giữ đúng kích thước 100% (Actual)" Tag="actual" />
+                                        <ComboBoxItem Content="Tùy chỉnh tỷ lệ % (Custom)" Tag="custom" />
+                                    </ComboBox>
+                                    <TextBox x:Name="TxtScalePercent" Grid.Column="1" Text="100" IsEnabled="False" TextChanged="AnyText_Changed" />
+                                </Grid>
+                            </Grid>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- TAB 2: MÀU, 2 MẶT & DPI -->
+                    <TabItem Header="2. 🖨️ Màu, 2 Mặt &amp; DPI">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="18">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="220" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+
+                                <TextBlock Text="Chế độ màu sắc:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                <ComboBox x:Name="CbColor" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12">
+                                    <ComboBoxItem Content="⚫ Đen trắng (Monochrome - Tiết kiệm mực)" Tag="0" />
+                                    <ComboBoxItem Content="🎨 In màu (Color - Bìa ảnh, đồ thị)" Tag="1" />
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="1" Text="Chế độ mặt in:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                <ComboBox x:Name="CbDuplex" Grid.Row="1" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12">
+                                    <ComboBoxItem Content="📄 2 mặt - Lật cạnh dài (Duplex Long)" Tag="1" />
+                                    <ComboBoxItem Content="📄 1 mặt (Simplex)" Tag="0" />
+                                    <ComboBoxItem Content="📄 2 mặt - Lật cạnh ngắn (Duplex Short)" Tag="2" />
+                                </ComboBox>
+
+                                <TextBlock Grid.Row="2" Text="Độ phân giải (Driver DPI):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                <ComboBox x:Name="CbDpi" Grid.Row="2" Grid.Column="1" DisplayMemberPath="Label" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12" />
+
+                                <TextBlock Grid.Row="3" Text="Số bản in &amp; Chia tập:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                                <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Margin="0,0,0,12">
+                                    <TextBox x:Name="TxtCopies" Width="95" Text="1" Margin="0,0,16,0" TextChanged="AnyText_Changed" />
+                                    <CheckBox x:Name="ChkCollate" Content="Chia từng bộ hoàn chỉnh (Collate: 1-2-3, 1-2-3)" IsChecked="True" VerticalAlignment="Center" Checked="AnyCheck_Changed" Unchecked="AnyCheck_Changed" />
+                                </StackPanel>
+
+                                <TextBlock Grid.Row="4" Text="Động cơ in tài liệu:" Style="{StaticResource FieldLabelStyle}" />
+                                <ComboBox x:Name="CbPrintEngine" Grid.Row="4" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="AnyControl_Changed">
+                                    <ComboBoxItem Content="🚀 Windows Driver GDI (Full DEVMODE / Finisher / Ghim)" Tag="gdi" />
+                                    <ComboBoxItem Content="📄 SumatraPDF Silent (Dự phòng)" Tag="sumatra" />
+                                </ComboBox>
+                            </Grid>
+                        </ScrollViewer>
+                    </TabItem>
+
+                    <!-- TAB 3: BỐ CỤC & BOOKLET -->
+                    <TabItem Header="3. 📑 Bố cục &amp; Booklet">
+                        <StackPanel Margin="18">
+                            <TextBlock Text="Kiểu dàn trang &amp; Đóng sách tự động" Style="{StaticResource SectionTitleStyle}" Margin="0,0,0,10" />
+                            <ComboBox x:Name="CbLayoutMode" SelectedValuePath="Tag" SelectionChanged="CbLayoutMode_SelectionChanged" Margin="0,0,0,14">
+                                <ComboBoxItem Content="📄 Chuẩn (1 trang / mặt giấy)" Tag="standard" />
+                                <ComboBoxItem Content="📑 2 trang / 1 mặt (2-Up tiết kiệm giấy)" Tag="2up" />
+                                <ComboBoxItem Content="📖 Sách Booklet (Tự động bù trang chia hết cho 4, gập đôi)" Tag="booklet" />
+                            </ComboBox>
+                            <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="12">
+                                <TextBlock Text="💡 Lưu ý: Khi chọn 'Sách Booklet', hệ thống tự động ghép 2 trang vào 1 mặt và ép chế độ in 2 mặt lật cạnh ngắn (Duplex Short) để gập đôi thành tập sách hoàn chỉnh."
+                                           TextWrapping="Wrap" Foreground="#1E40AF" FontSize="12.5" />
+                            </Border>
+                        </StackPanel>
+                    </TabItem>
+
+                    <!-- TAB 4: GHIM & IN BÌA RIÊNG -->
+                    <TabItem Header="4. 📌 Ghim &amp; In bìa riêng">
+                        <Grid Margin="18">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="220" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <TextBlock Text="Chế độ dập ghim (Finisher):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                            <ComboBox x:Name="CbStaple" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12">
+                                <ComboBoxItem Content="❌ Không ghim (hoặc theo Driver gốc)" Tag="0" />
+                                <ComboBoxItem Content="📌 1 ghim góc trên bên trái" Tag="1" />
+                                <ComboBoxItem Content="📌 2 ghim dọc mép gáy" Tag="2" />
+                                <ComboBoxItem Content="📖 Ghim giữa Booklet (Saddle Stitch)" Tag="3" />
+                            </ComboBox>
+
+                            <TextBlock Grid.Row="1" Text="Có in bìa riêng &amp; Vị trí:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                            <ComboBox x:Name="CbCoverMode" Grid.Row="1" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="CbCoverMode_SelectionChanged" Margin="0,0,0,12">
+                                <ComboBoxItem Content="❌ Không in bìa riêng" Tag="0" />
+                                <ComboBoxItem Content="🎨 Chỉ bìa trước lấy từ Khay bìa" Tag="1" />
+                                <ComboBoxItem Content="🎨 Chỉ bìa sau lấy từ Khay bìa" Tag="4" />
+                                <ComboBoxItem Content="🎨 Cả bìa trước &amp; sau lấy từ Khay bìa" Tag="2" />
+                                <ComboBoxItem Content="📄 Toàn bộ tài liệu lấy từ Khay bìa" Tag="3" />
+                            </ComboBox>
+
+                            <TextBlock Grid.Row="2" Text="Chọn Khay giấy dùng cho Bìa:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,12" />
+                            <ComboBox x:Name="CbCoverTray" Grid.Row="2" Grid.Column="1" DisplayMemberPath="Name" SelectionChanged="AnyControl_Changed" Margin="0,0,0,12" />
+
+                            <TextBlock Grid.Row="3" Text="Số mặt in cho Bìa:" Style="{StaticResource FieldLabelStyle}" />
+                            <ComboBox x:Name="CbCoverDuplex" Grid.Row="3" Grid.Column="1" SelectedValuePath="Tag" SelectionChanged="AnyControl_Changed">
+                                <ComboBoxItem Content="📄 1 mặt (Đơn)" Tag="0" />
+                                <ComboBoxItem Content="📄 2 mặt - Lật cạnh dài" Tag="1" />
+                                <ComboBoxItem Content="📄 2 mặt - Lật cạnh ngắn" Tag="2" />
+                            </ComboBox>
+                        </Grid>
+                    </TabItem>
+                </TabControl>
+            </Border>
+        </Grid>
+
+        <!-- 4. FOOTER BAR -->
+        <Border Grid.Row="1" Background="{StaticResource CardBgBrush}" BorderBrush="{StaticResource CardBorderBrush}" BorderThickness="0,1,0,0" Padding="16,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="TxtSummary" Foreground="#1E40AF" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0" />
+                <Button Grid.Column="1" Content="✅ ÁP DỤNG CẤU HÌNH NÀY" Click="BtnApply_Click" Style="{StaticResource SuccessButtonStyle}" Height="40" Padding="20,0" Margin="0,0,8,0" />
+                <Button Grid.Column="2" Content="Đóng" Click="BtnCancel_Click" Style="{StaticResource SecondaryButtonStyle}" Height="40" Padding="18,0" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

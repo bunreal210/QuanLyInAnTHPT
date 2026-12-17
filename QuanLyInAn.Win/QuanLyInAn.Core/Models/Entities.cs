@@ -94,6 +94,8 @@ public class Preset
     public string LayoutMode { get; set; } = "standard";
     public int Staple { get; set; }
     public int CoverMode { get; set; }
+    public int CoverTrayCode { get; set; }
+    public int CoverDuplex { get; set; }
     public string Tray { get; set; } = "auto";
     public int TrayCode { get; set; }
     public int MediaType { get; set; }
@@ -138,13 +140,15 @@ public class PrintJob
     public string LayoutMode { get; set; } = "standard";
     public int Staple { get; set; }
     public int CoverMode { get; set; }
+    public int CoverTrayCode { get; set; }
+    public int CoverDuplex { get; set; }
     public string Tray { get; set; } = "auto";
     public string? MediaType { get; set; }
     public int ResolutionDpi { get; set; }
     public string Orientation { get; set; } = "auto";
     public int CollateCopies { get; set; } = 1;
     public string ScaleMode { get; set; } = "fit";
-    public string PrintEngine { get; set; } = "sumatra";
+    public string PrintEngine { get; set; } = "gdi";
     public string? DriverSummary { get; set; }
     public double UnitPrice { get; set; }
     public double Amount { get; set; }
@@ -276,6 +280,8 @@ public class PrintJobSyncDto
     public string LayoutMode { get; set; } = "standard";
     public int Staple { get; set; }
     public int CoverMode { get; set; }
+    public int CoverTrayCode { get; set; }
+    public int CoverDuplex { get; set; }
     public string Tray { get; set; } = "auto";
     public string Orientation { get; set; } = "auto";
     public double UnitPrice { get; set; }
@@ -299,6 +305,140 @@ public class JobPaymentSyncDto
     public string? PaidAt { get; set; }
     public string UpdatedAtUtc { get; set; } = DateTime.UtcNow.ToString("O");
     public string UpdatedByMachine { get; set; } = Environment.MachineName;
+}
+
+public class DriverPaperInfo
+{
+    public int Code { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string Canonical { get; set; } = "A4";
+    public double WidthMm { get; set; }
+    public double HeightMm { get; set; }
+    public string DisplayName => WidthMm > 0 && HeightMm > 0 ? $"{Name} ({WidthMm:0}x{HeightMm:0}mm)" : Name;
+}
+
+public class DriverBinInfo
+{
+    public int Code { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public class DriverMediaTypeInfo
+{
+    public int Code { get; set; }
+    public string Name { get; set; } = string.Empty;
+}
+
+public class DriverResolutionInfo
+{
+    public int XDpi { get; set; }
+    public int YDpi { get; set; }
+    public string Label { get; set; } = string.Empty;
+}
+
+public class ParsedDevModeInfo
+{
+    public string DeviceName { get; set; } = string.Empty;
+    public int DmSize { get; set; }
+    public int DriverExtraSize { get; set; }
+    public int TotalBytes { get; set; }
+    public string Orientation { get; set; } = "portrait";
+    public int PaperCode { get; set; }
+    public string PaperName { get; set; } = "A4";
+    public string CanonicalPaper { get; set; } = "A4";
+    public int Scale { get; set; } = 100;
+    public int Copies { get; set; } = 1;
+    public int TrayCode { get; set; }
+    public string BinName { get; set; } = string.Empty;
+    public int ResolutionDpi { get; set; }
+    public int YResolution { get; set; }
+    public int Color { get; set; }
+    public int Duplex { get; set; } = 1;
+    public bool Collate { get; set; } = true;
+    public int MediaType { get; set; }
+    public string MediaTypeName { get; set; } = string.Empty;
+}
+
+public class PrinterCapabilities
+{
+    public string PrinterName { get; set; } = string.Empty;
+    public string DriverName { get; set; } = string.Empty;
+    public string PortName { get; set; } = string.Empty;
+    public int StatusCode { get; set; }
+    public string StatusText { get; set; } = "Sẵn sàng";
+    public int JobsCount { get; set; }
+    public string Comment { get; set; } = string.Empty;
+    public string Location { get; set; } = string.Empty;
+    public List<DriverPaperInfo> Papers { get; set; } = [];
+    public List<DriverBinInfo> Bins { get; set; } = [];
+    public List<DriverMediaTypeInfo> MediaTypes { get; set; } = [];
+    public List<DriverResolutionInfo> Resolutions { get; set; } = [];
+    public bool DuplexSupported { get; set; }
+    public bool ColorSupported { get; set; }
+    public bool StapleSupported { get; set; }
+    public bool CollateSupported { get; set; }
+    public int MaxCopies { get; set; } = 1;
+    public int DmExtraSize { get; set; }
+    public byte[]? DefaultDevModeBytes { get; set; }
+    public ParsedDevModeInfo? DefaultParsed { get; set; }
+}
+
+public class DevModeDialogResult
+{
+    public byte[] DevModeBytes { get; set; } = [];
+    public string DevModeB64 { get; set; } = string.Empty;
+    public ParsedDevModeInfo Parsed { get; set; } = new();
+    public bool DriverExtraModified { get; set; }
+    public string Summary { get; set; } = string.Empty;
+}
+
+public class NativePrintDialogResult
+{
+    public string PrinterName { get; set; } = string.Empty;
+    public int Copies { get; set; } = 1;
+    public int Duplex { get; set; } = 1;
+    public int Color { get; set; }
+    public string Paper { get; set; } = "A4";
+    public string PaperName { get; set; } = "A4";
+    public int PaperCode { get; set; }
+    public int TrayCode { get; set; }
+    public string BinName { get; set; } = string.Empty;
+    public int MediaType { get; set; }
+    public string MediaTypeName { get; set; } = string.Empty;
+    public int ResolutionDpi { get; set; }
+    public string Orientation { get; set; } = "auto";
+    public bool Collate { get; set; } = true;
+    public string PageRange { get; set; } = string.Empty;
+    public byte[]? DevModeBytes { get; set; }
+    public string DevModeB64 { get; set; } = string.Empty;
+    public string DriverSummary { get; set; } = string.Empty;
+}
+
+public class GdiPrintResult
+{
+    public bool Success { get; set; }
+    public bool Cancelled { get; set; }
+    public string Engine { get; set; } = "gdi";
+    public int PagesSent { get; set; }
+    public int CopiesHw { get; set; } = 1;
+    public bool DriverExtraUsed { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public string Error { get; set; } = string.Empty;
+}
+
+public class DevModeOverrides
+{
+    public string? Orientation { get; set; }
+    public int? PaperCode { get; set; }
+    public string? FormName { get; set; }
+    public int? Copies { get; set; }
+    public int? TrayCode { get; set; }
+    public int? ResolutionDpi { get; set; }
+    public int? Color { get; set; }
+    public int? Duplex { get; set; }
+    public bool? Collate { get; set; }
+    public int? MediaType { get; set; }
+    public int? Scale { get; set; }
 }
 
 public class PriceRuleSyncDto

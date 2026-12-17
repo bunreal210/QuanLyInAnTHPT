@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using System.Drawing.Printing;
-using System.Runtime.InteropServices;
-using System.Text;
+using QuestPDF.Fluent;
+using QuestPDF.Helpers;
+using QuestPDF.Infrastructure;
 using QuanLyInAn.Core.Data;
 using QuanLyInAn.Core.Helpers;
 using QuanLyInAn.Core.Models;
@@ -12,73 +12,25 @@ public sealed class Win32PrintService
 {
     private readonly Repository _repo;
     private readonly PdfProcessingService _pdfService;
+    private readonly WinDriverService _winDriver;
     private readonly OfficeComPool? _officePool;
-    private List<WindowsPrinterInfo>? _cachedPrinters;
 
-    [DllImport("winspool.drv", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool GetDefaultPrinter(StringBuilder pszBuffer, ref int pcchBuffer);
-
-    public Win32PrintService(Repository repo, PdfProcessingService pdfService, OfficeComPool? officePool = null)
+    public Win32PrintService(
+        Repository repo,
+        PdfProcessingService pdfService,
+        WinDriverService winDriver,
+        OfficeComPool? officePool = null)
     {
         _repo = repo;
         _pdfService = pdfService;
+        _winDriver = winDriver;
         _officePool = officePool;
     }
 
+    public WinDriverService Driver => _winDriver;
+
     public List<WindowsPrinterInfo> ListWindowsPrinters(bool forceRefresh = false)
-    {
-        if (!forceRefresh && _cachedPrinters != null)
-            return _cachedPrinters;
-
-        var result = new List<WindowsPrinterInfo>();
-        string defaultPrinter = GetDefaultPrinterName();
-
-        try
-        {
-            foreach (string name in PrinterSettings.InstalledPrinters)
-            {
-                bool supportsColor = false;
-                bool supportsDuplex = true;
-                try
-                {
-                    var ps = new PrinterSettings { PrinterName = name };
-                    supportsColor = ps.SupportsColor;
-                    supportsDuplex = ps.CanDuplex;
-                }
-                catch { }
-
-                result.Add(new WindowsPrinterInfo
-                {
-                    WindowsName = name,
-                    DisplayName = name,
-                    IsDefault = string.Equals(name, defaultPrinter, StringComparison.OrdinalIgnoreCase),
-                    SupportsColor = supportsColor,
-                    SupportsDuplex = supportsDuplex
-                });
-            }
-        }
-        catch { }
-
-        _cachedPrinters = result
-            .OrderByDescending(p => p.IsDefault)
-            .ThenBy(p => p.DisplayName, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        return _cachedPrinters;
-    }
-
-    private static string GetDefaultPrinterName()
-    {
-        try
-        {
-            int len = 256;
-            var sb = new StringBuilder(len);
-            if (GetDefaultPrinter(sb, ref len))
-                return sb.ToString();
-        }
-        catch { }
-        return string.Empty;
-    }
+        => _winDriver.ListWindowsPrinters(forceRefresh);
 
     public string FindSumatraExePath()
     {
@@ -106,6 +58,7 @@ public sealed class Win32PrintService
         int color = 0,
         string paper = "A4",
         bool collate = true,
+        int? binCode = null,
         string? pageRange = null,
         string scaleMode = "fit",
         string? orientation = null)
@@ -133,8 +86,10 @@ public sealed class Win32PrintService
             _ => "fit"
         });
 
-        if (collate && copies > 1)
-            parts.Add("collate");
+        parts.Add(collate ? "collate" : "nocollate");
+
+        if (binCode is > 0)
+            parts.Add($"bin={binCode.Value}");
 
         if (!string.IsNullOrWhiteSpace(orientation) && orientation is "portrait" or "landscape")
             parts.Add(orientation);
@@ -145,80 +100,182 @@ public sealed class Win32PrintService
         return string.Join(",", parts);
     }
 
-    public (bool Success, string Message) PrintPdfSilent(
-        string pdfPath,
+    public GdiPrintResult PrintPdfDocument(
         string printerName,
-        int copies = 1,
+        string pdfPath,
+        string engine = "gdi",
+        byte[]? devModeBytes = null,
+        string paper = "A4",
+        int paperCode = 0,
         int duplex = 1,
         int color = 0,
-        string paper = "A4",
-        string layoutMode = "standard",
+        int copies = 1,
+        bool collate = true,
+        string tray = "auto",
+        int trayCode = 0,
         int coverMode = 0,
-        string? pageRange = null,
+        int coverTrayCode = 0,
+        int coverDuplex = 0,
+        int mediaType = 0,
+        int resolutionDpi = 0,
+        string orientation = "auto",
         string scaleMode = "fit",
-        string orientation = "auto")
+        int scalePercent = 100,
+        int renderDpi = 300,
+        string docTitle = "QuanLyInAn",
+        CancellationToken cancellationToken = default,
+        Action<int, int>? onPageProgress = null)
     {
-        if (!File.Exists(pdfPath))
-            return (false, "File PDF để in không tồn tại.");
-
         if (string.IsNullOrWhiteSpace(printerName))
-            return (false, "Chưa chọn máy in.");
+            return new GdiPrintResult { Success = false, Error = "Chưa chọn máy in." };
+        if (string.IsNullOrWhiteSpace(pdfPath) || !File.Exists(pdfPath))
+            return new GdiPrintResult { Success = false, Error = $"Không tìm thấy file PDF: {pdfPath}" };
 
-        string sumatra = FindSumatraExePath();
-        if (string.IsNullOrEmpty(sumatra))
-            return (false, "Không tìm thấy SumatraPDF.exe trong thư mục tools\\ để thực hiện in nhanh.");
-
-        string printFile = pdfPath;
-        int effectiveDuplex = duplex;
-        string tempWorkDir = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs");
-        Directory.CreateDirectory(tempWorkDir);
-        string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
-
-        try
+        var caps = _winDriver.GetPrinterCapabilities(printerName);
+        int resolvedPaperCode = paperCode;
+        if (resolvedPaperCode <= 0)
         {
-            if (layoutMode == "booklet" || duplex == 3)
-            {
-                string bookletOut = Path.Combine(tempWorkDir, $"booklet_{stamp}.pdf");
-                printFile = _pdfService.CreateBookletPdf(pdfPath, bookletOut, paper);
-                effectiveDuplex = 2; // duplexshort (lật cạnh ngắn cho sách gập đôi)
-                pageRange = null;
-            }
-            else if (layoutMode == "2up")
-            {
-                string twoUpOut = Path.Combine(tempWorkDir, $"2up_{stamp}.pdf");
-                printFile = _pdfService.Create2UpPdf(pdfPath, twoUpOut, paper);
-                pageRange = null;
-            }
-
-            if (coverMode is 1 or 2 && layoutMode == "standard")
-            {
-                string coverOut = Path.Combine(tempWorkDir, $"cover_{stamp}.pdf");
-                string bodyOut = Path.Combine(tempWorkDir, $"body_{stamp}.pdf");
-                var (cPath, bPath) = _pdfService.SplitCoverAndBodyPdf(printFile, coverOut, bodyOut, coverMode);
-
-                if (!string.IsNullOrEmpty(cPath))
+            string normP = TextHelper.NormalizePaperName(paper).ToUpperInvariant();
+            resolvedPaperCode = caps.Papers.FirstOrDefault(p => p.Canonical.Equals(normP, StringComparison.OrdinalIgnoreCase))?.Code
+                ?? normP switch
                 {
-                    string coverSettings = BuildSumatraPrintSettings(copies, 0, color, paper, true, null, scaleMode, orientation);
-                    var coverRes = RunSumatraPrint(sumatra, printerName, cPath, coverSettings);
-                    if (!coverRes.Success) return coverRes;
-                }
-
-                if (!string.IsNullOrEmpty(bPath))
-                {
-                    string bodySettings = BuildSumatraPrintSettings(copies, effectiveDuplex, color, paper, true, null, scaleMode, orientation);
-                    return RunSumatraPrint(sumatra, printerName, bPath, bodySettings);
-                }
-
-                return (true, "Đã gửi lệnh in bìa thành công.");
-            }
-
-            string settings = BuildSumatraPrintSettings(copies, effectiveDuplex, color, paper, true, pageRange, scaleMode, orientation);
-            return RunSumatraPrint(sumatra, printerName, printFile, settings);
+                    "A3" => 8, "A4" => 9, "A5" => 11, "LETTER" => 1, "LEGAL" => 5, "B4" => 12, "B5" => 13, _ => 9
+                };
         }
-        catch (Exception ex)
+
+        int resolvedTrayCode = trayCode > 0 ? trayCode : ResolveTrayCode(caps, tray);
+        int resolvedCoverTray = coverTrayCode > 0 ? coverTrayCode : ResolveTrayCode(caps, "tray2");
+
+        GdiPrintResult RunSingle(string targetPdf, int targetDuplex, int targetTray, string subTitle)
         {
-            return (false, $"Lỗi gửi lệnh in: {ex.Message}");
+            if (string.Equals(engine, "gdi", StringComparison.OrdinalIgnoreCase))
+            {
+                var overrides = new DevModeOverrides
+                {
+                    PaperCode = resolvedPaperCode,
+                    Duplex = targetDuplex,
+                    Color = color,
+                    Copies = copies,
+                    Collate = collate,
+                    TrayCode = targetTray > 0 ? targetTray : null,
+                    MediaType = mediaType > 0 ? mediaType : null,
+                    ResolutionDpi = resolutionDpi > 0 ? resolutionDpi : null,
+                    Orientation = orientation is "portrait" or "landscape" ? orientation : null
+                };
+
+                return _winDriver.PrintPdfViaGdi(
+                    printerName: printerName,
+                    pdfPath: targetPdf,
+                    devModeBytes: devModeBytes,
+                    overrides: overrides,
+                    docTitle: subTitle,
+                    scaleMode: scaleMode,
+                    scalePercent: scalePercent,
+                    orientationMode: orientation,
+                    renderDpi: renderDpi,
+                    copies: copies,
+                    collate: collate,
+                    cancellationToken: cancellationToken,
+                    onPageProgress: onPageProgress);
+            }
+
+            string sumatra = FindSumatraExePath();
+            if (string.IsNullOrEmpty(sumatra))
+                return new GdiPrintResult { Success = false, Engine = "sumatra", Error = "Không tìm thấy SumatraPDF.exe trong thư mục tools\\." };
+
+            string sumScale = scaleMode switch
+            {
+                "shrink" => "shrink",
+                "actual" or "custom" => "noscale",
+                _ => "fit"
+            };
+            string settingsStr = BuildSumatraPrintSettings(
+                copies: copies,
+                duplex: targetDuplex,
+                color: color,
+                paper: paper,
+                collate: collate,
+                binCode: targetTray > 0 ? targetTray : null,
+                scaleMode: sumScale,
+                orientation: orientation is "portrait" or "landscape" ? orientation : null);
+
+            var (ok, msg) = RunSumatraPrintWithFallback(sumatra, printerName, targetPdf, settingsStr);
+            return new GdiPrintResult
+            {
+                Success = ok,
+                Engine = "sumatra",
+                Message = ok ? msg : string.Empty,
+                Error = ok ? string.Empty : msg
+            };
         }
+
+        // coverMode == 3: Toan bo tai lieu in bang khay bia & che do mat bia
+        if (coverMode == 3)
+        {
+            int targetTray = resolvedCoverTray > 0 ? resolvedCoverTray : resolvedTrayCode;
+            return RunSingle(pdfPath, coverDuplex, targetTray, docTitle);
+        }
+
+        // Tach bia rieng (1: bia truoc, 4: bia sau, 2: ca bia truoc & sau)
+        if (coverMode is 1 or 2 or 4)
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "cover_split");
+            Directory.CreateDirectory(tempDir);
+            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
+
+            var (frontPdf, bodyPdf, backPdf) = _pdfService.SplitCoverPartsPdf(pdfPath, tempDir, stamp, coverMode, coverDuplex);
+            var steps = new List<(string? Pdf, int Dup, int Tray, string Label)>
+            {
+                (frontPdf, coverDuplex, resolvedCoverTray, "Bìa trước"),
+                (bodyPdf, duplex, resolvedTrayCode, "Ruột"),
+                (backPdf, coverDuplex, resolvedCoverTray, "Bìa sau")
+            };
+
+            GdiPrintResult? lastSuccess = null;
+            int totalPagesSent = 0;
+            foreach (var (partPdf, partDup, partTray, partLabel) in steps)
+            {
+                if (string.IsNullOrEmpty(partPdf) || !File.Exists(partPdf))
+                    continue;
+
+                var res = RunSingle(partPdf, partDup, partTray, $"{docTitle} [{partLabel}]");
+                if (!res.Success) return res;
+                totalPagesSent += res.PagesSent;
+                lastSuccess = res;
+            }
+
+            if (lastSuccess != null)
+            {
+                string trayDesc = resolvedCoverTray > 0 ? $"Khay {resolvedCoverTray}" : "Khay bìa";
+                string covDupDesc = coverDuplex == 0 ? "1 mặt" : (coverDuplex == 2 ? "2 mặt ngắn" : "2 mặt dài");
+                lastSuccess.PagesSent = totalPagesSent;
+                lastSuccess.Message = $"Đã in tách bìa ({trayDesc}, bìa {covDupDesc}) + ruột thành công tới '{printerName}'.";
+                return lastSuccess;
+            }
+
+            return new GdiPrintResult { Success = false, Engine = engine, Error = "Không có trang nào để in." };
+        }
+
+        return RunSingle(pdfPath, duplex, resolvedTrayCode, docTitle);
+    }
+
+    private static int ResolveTrayCode(PrinterCapabilities caps, string? trayKey)
+    {
+        if (string.IsNullOrWhiteSpace(trayKey) || trayKey.Equals("auto", StringComparison.OrdinalIgnoreCase))
+            return 0;
+
+        string clean = trayKey.Replace(" ", "").Replace("_", "").ToLowerInvariant();
+        foreach (var b in caps.Bins)
+        {
+            string bClean = b.Name.Replace(" ", "").Replace("_", "").ToLowerInvariant();
+            if (bClean == clean || bClean.Contains(clean, StringComparison.OrdinalIgnoreCase))
+                return b.Code;
+        }
+
+        if (clean == "tray1") return 1;
+        if (clean == "tray2") return 2;
+        if (clean == "bypass") return 4;
+        return 0;
     }
 
     public (bool Success, int ExactPages, string Message) PrintOfficeDirect(
@@ -244,62 +301,82 @@ public sealed class Win32PrintService
         };
     }
 
-    public (bool Success, string Message) OpenWindowsPrintDialog(string filePath, string? printerName = null)
+    public static string CreateSampleTestPdf(string outputPdfPath, string testTitle = "BẢN IN THỬ NGHIỆM")
     {
-        if (!File.Exists(filePath))
-            return (false, "File để in không tồn tại.");
+        string? dir = Path.GetDirectoryName(Path.GetFullPath(outputPdfPath));
+        if (!string.IsNullOrEmpty(dir))
+            Directory.CreateDirectory(dir);
 
-        string ext = Path.GetExtension(filePath).ToLowerInvariant();
-        if (ext != ".pdf")
+        QuestPDF.Settings.License = LicenseType.Community;
+        QuestPDF.Settings.UseSystemFonts = true;
+
+        Document.Create(container =>
         {
-            try
+            container.Page(page =>
             {
-                Process.Start(new ProcessStartInfo(filePath) { UseShellExecute = true, Verb = "print" });
-                return (true, "Đã gửi lệnh in tới Windows/Office.");
-            }
-            catch (Exception ex)
-            {
-                return (false, $"Không thể mở lệnh in file Office: {ex.Message}");
-            }
-        }
+                page.Size(PageSizes.A4);
+                page.Margin(45);
+                page.DefaultTextStyle(x => x.FontFamily("Segoe UI").FontSize(11).FontColor(Colors.Black));
 
-        string sumatra = FindSumatraExePath();
-        if (!string.IsNullOrEmpty(sumatra))
-        {
-            try
-            {
-                string args = string.IsNullOrWhiteSpace(printerName)
-                    ? $"-print-dialog \"{filePath}\""
-                    : $"-print-dialog -print-to \"{printerName}\" \"{filePath}\"";
-
-                var psi = new ProcessStartInfo
+                page.Content().Border(2).BorderColor("#1A56DB").Padding(20).Column(col =>
                 {
-                    FileName = sumatra,
-                    Arguments = args,
-                    UseShellExecute = false,
-                    CreateNoWindow = true
-                };
-                Process.Start(psi);
-                return (true, "Đã mở hộp thoại in Windows.");
-            }
-            catch (Exception ex)
-            {
-                return (false, $"Không thể mở hộp thoại in: {ex.Message}");
-            }
-        }
+                    col.Spacing(10);
+                    col.Item().Text("HỆ THỐNG QUẢN LÝ IN ẤN TRƯỜNG THPT").FontSize(16).Bold().FontColor("#1A56DB");
+                    col.Item().Text($"TRANG 1 (MẶT TRƯỚC) - {testTitle}").FontSize(12.5f).Bold().FontColor("#B91C1C");
+                    col.Item().PaddingTop(8).Text("Mục tiêu kiểm tra:").Bold();
+                    col.Item().Text("1. Khổ giấy & Co giãn (A4 / A3 / A5)");
+                    col.Item().Text("2. In 2 mặt tự động (Trang 2 phải nằm ở mặt sau)");
+                    col.Item().Text("3. Màu sắc (Nếu chọn Đen trắng, các ô màu sẽ ra sắc xám)");
 
-        try
-        {
-            Process.Start(new ProcessStartInfo(filePath) { UseShellExecute = true, Verb = "print" });
-            return (true, "Đã gửi file tới hộp thoại in hệ thống.");
-        }
-        catch (Exception ex)
-        {
-            return (false, $"Không thể mở hộp thoại in hệ thống: {ex.Message}");
-        }
+                    col.Item().PaddingTop(10).Row(row =>
+                    {
+                        row.Spacing(12);
+                        void Swatch(string label, string hex)
+                        {
+                            row.AutoItem().Column(c =>
+                            {
+                                c.Item().Width(65).Height(55).Background(hex);
+                                c.Item().PaddingTop(4).AlignCenter().Text(label).Bold();
+                            });
+                        }
+                        Swatch("ĐỎ", "#DC2626");
+                        Swatch("LỤC", "#16A34A");
+                        Swatch("LAM", "#2563EB");
+                        Swatch("VÀNG", "#EAB308");
+                        Swatch("ĐEN", "#18181B");
+                    });
+
+                    col.Item().PaddingTop(16).Text("=== ĐÂY LÀ TRANG SỐ 1 (MẶT TRƯỚC) ===").Bold().FontColor(Colors.Grey.Darken2);
+                });
+            });
+
+            container.Page(page =>
+            {
+                page.Size(PageSizes.A4);
+                page.Margin(45);
+                page.DefaultTextStyle(x => x.FontFamily("Segoe UI").FontSize(11).FontColor(Colors.Black));
+
+                page.Content().Border(2).BorderColor("#B45309").Padding(20).Column(col =>
+                {
+                    col.Spacing(10);
+                    col.Item().Text("HỆ THỐNG QUẢN LÝ IN ẤN TRƯỜNG THPT").FontSize(16).Bold().FontColor("#B45309");
+                    col.Item().Text("TRANG 2 (MẶT SAU - KIỂM TRA DUPLEX & GHIM)").FontSize(12.5f).Bold().FontColor("#15803D");
+                    col.Item().PaddingTop(10).Text("Kiểm tra hướng lật giấy:").Bold();
+                    col.Item().Text("- Lật cạnh dài: Chiều chữ trang 2 cùng chiều trang 1 khi lật ngang.");
+                    col.Item().Text("- Lật cạnh ngắn: Dùng cho tài liệu in ngang hoặc sách Booklet.");
+                    col.Item().PaddingTop(20).Text("=== ĐÂY LÀ TRANG SỐ 2 (MẶT SAU) ===").Bold().FontColor(Colors.Grey.Darken2);
+                });
+            });
+        }).GeneratePdf(outputPdfPath);
+
+        return outputPdfPath;
     }
 
-    private static (bool Success, string Message) RunSumatraPrint(string sumatraPath, string printerName, string pdfPath, string printSettings)
+    private static (bool Success, string Message) RunSumatraPrintWithFallback(
+        string sumatraPath,
+        string printerName,
+        string pdfPath,
+        string printSettings)
     {
         var psi = new ProcessStartInfo
         {
@@ -315,20 +392,49 @@ public sealed class Win32PrintService
         if (proc == null)
             return (false, "Không thể khởi chạy tiến trình SumatraPDF.");
 
-        if (!proc.WaitForExit(120000))
+        if (!proc.WaitForExit(90000))
         {
             try { proc.Kill(); } catch { }
-            return (false, "Quá thời gian chờ gửi lệnh in tới máy in.");
+            return (false, "Quá thời gian chờ gửi lệnh in (Timeout).");
         }
 
-        if (proc.ExitCode != 0)
+        if (proc.ExitCode == 0)
+            return (true, $"Đã gửi thành công lệnh in (SumatraPDF) tới máy in: {printerName}");
+
+        // Tier 2 fallback: minimal Sumatra print
+        try
+        {
+            var fbPsi = new ProcessStartInfo
+            {
+                FileName = sumatraPath,
+                Arguments = $"-silent -print-to \"{printerName}\" \"{pdfPath}\"",
+                CreateNoWindow = true,
+                UseShellExecute = false
+            };
+            using var fb = Process.Start(fbPsi);
+            if (fb != null && fb.WaitForExit(60000) && fb.ExitCode == 0)
+                return (true, $"Đã gửi lệnh in (chế độ dự phòng) tới máy in: {printerName}");
+        }
+        catch { }
+
+        // Tier 3 fallback: Windows ShellExecute printto
+        try
+        {
+            var shPsi = new ProcessStartInfo
+            {
+                FileName = Path.GetFullPath(pdfPath),
+                Verb = "printto",
+                Arguments = $"\"{printerName}\"",
+                UseShellExecute = true,
+                CreateNoWindow = true
+            };
+            Process.Start(shPsi);
+            return (true, $"Đã gửi lệnh in qua Windows Shell tới máy in: {printerName}");
+        }
+        catch
         {
             string err = proc.StandardError.ReadToEnd();
-            return (false, string.IsNullOrWhiteSpace(err)
-                ? $"SumatraPDF trả về mã lỗi {proc.ExitCode}."
-                : $"Lỗi in: {err}");
+            return (false, string.IsNullOrWhiteSpace(err) ? $"SumatraPDF thoát với mã lỗi {proc.ExitCode}." : err);
         }
-
-        return (true, $"Đã gửi lệnh in tới [{printerName}] thành công.");
     }
 }

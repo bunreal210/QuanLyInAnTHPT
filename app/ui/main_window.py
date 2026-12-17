@@ -797,6 +797,15 @@ class MainWindow(QMainWindow):
         self.cb_presets = QComboBox()
         self.cb_presets.currentIndexChanged.connect(self.apply_preset)
         preset_h1.addWidget(self.cb_presets, 1)
+        self.btn_delete_preset_left = QPushButton("🗑️")
+        self.btn_delete_preset_left.setFixedWidth(34)
+        self.btn_delete_preset_left.setToolTip("Xóa mẫu cấu hình đang chọn")
+        self.btn_delete_preset_left.setStyleSheet(
+            "QPushButton { background-color: #fee2e2; color: #b91c1c; font-weight: bold; padding: 3px; border-radius: 4px; }"
+            "QPushButton:hover { background-color: #fecaca; }"
+        )
+        self.btn_delete_preset_left.clicked.connect(self.delete_selected_preset_from_combo)
+        preset_h1.addWidget(self.btn_delete_preset_left)
         preset_layout.addLayout(preset_h1)
 
         preset_h2 = QHBoxLayout()
@@ -890,60 +899,34 @@ class MainWindow(QMainWindow):
         print_vbox = QVBoxLayout(grp_print)
         print_vbox.setSpacing(8)
 
-        # Thanh chọn nhanh Mẫu cấu hình 1-chạm
+        # Thanh chọn nhanh Mẫu cấu hình 1-chạm (động từ CSDL - hỗ trợ thêm/xóa)
         qp_box = QGroupBox("🎯 Chọn nhanh cấu hình mẫu (1-chạm)")
         qp_box.setStyleSheet("QGroupBox { font-size: 8.5pt; color: #047857; font-weight: bold; }")
-        qp_layout = QGridLayout(qp_box)
-        qp_layout.setContentsMargins(6, 6, 6, 6)
-        qp_layout.setSpacing(5)
+        qp_outer_layout = QVBoxLayout(qp_box)
+        qp_outer_layout.setContentsMargins(6, 6, 6, 6)
+        qp_outer_layout.setSpacing(6)
 
-        self.btn_qp_exam = QPushButton("📄 Đề thi A4 (2 mặt)")
-        self.btn_qp_exam.setToolTip("In đề thi 2 mặt lật cạnh dài chuẩn, đen trắng, khổ A4")
-        self.btn_qp_exam.setStyleSheet("background-color: #dbeafe; color: #1e40af; font-weight: bold; padding: 4px;")
-        self.btn_qp_exam.clicked.connect(lambda: self.apply_quick_preset("📄 Đề thi A4 chuẩn (2 mặt, Đen trắng)"))
-        qp_layout.addWidget(self.btn_qp_exam, 0, 0)
+        qp_header = QHBoxLayout()
+        lbl_qp_hint = QLabel("Bấm mẫu để áp dụng nhanh • Bấm ✕ để xóa mẫu")
+        lbl_qp_hint.setStyleSheet("color: #64748b; font-size: 8pt; font-weight: normal;")
+        qp_header.addWidget(lbl_qp_hint, 1)
 
-        self.btn_qp_booklet_a4 = QPushButton("📖 Sách Booklet A4")
-        self.btn_qp_booklet_a4.setToolTip("Đóng sách gập đôi khổ A4, lật cạnh ngắn, ghim giữa")
-        self.btn_qp_booklet_a4.setStyleSheet("background-color: #fef3c7; color: #92400e; font-weight: bold; padding: 4px;")
-        self.btn_qp_booklet_a4.clicked.connect(lambda: self.apply_quick_preset("📖 Sách Booklet A4 (Gập đôi, Ghim giữa)"))
-        qp_layout.addWidget(self.btn_qp_booklet_a4, 0, 1)
+        self.btn_add_quick_preset = QPushButton("➕ Thêm mẫu nhanh")
+        self.btn_add_quick_preset.setStyleSheet(
+            "QPushButton { background-color: #0d9488; color: white; font-weight: bold; "
+            "padding: 3px 8px; border-radius: 4px; font-size: 8.5pt; }"
+            "QPushButton:hover { background-color: #0f766e; }"
+        )
+        self.btn_add_quick_preset.setToolTip("Lưu cấu hình in đang thiết lập thành một mẫu nhanh mới")
+        self.btn_add_quick_preset.clicked.connect(self.save_current_as_preset_dialog)
+        qp_header.addWidget(self.btn_add_quick_preset)
+        qp_outer_layout.addLayout(qp_header)
 
-        self.btn_qp_booklet_a3 = QPushButton("📖 Sách Booklet A3")
-        self.btn_qp_booklet_a3.setToolTip("Khổ A3 gập đôi thành sách A4")
-        self.btn_qp_booklet_a3.setStyleSheet("background-color: #fef3c7; color: #92400e; font-weight: bold; padding: 4px;")
-        self.btn_qp_booklet_a3.clicked.connect(lambda: self.apply_quick_preset("📖 Sách Booklet A3 (Khổ A3 gập đôi ra sách A4)"))
-        qp_layout.addWidget(self.btn_qp_booklet_a3, 0, 2)
-
-        self.btn_qp_2up = QPushButton("📑 2 trang/mặt (2-Up)")
-        self.btn_qp_2up.setToolTip("Ghép 2 trang tài liệu vào 1 mặt giấy để tiết kiệm giấy in")
-        self.btn_qp_2up.setStyleSheet("background-color: #e0e7ff; color: #3730a3; font-weight: bold; padding: 4px;")
-        self.btn_qp_2up.clicked.connect(lambda: self.apply_quick_preset("📑 In 2 trang vào 1 mặt (2-Up tiết kiệm giấy)"))
-        qp_layout.addWidget(self.btn_qp_2up, 0, 3)
-
-        self.btn_qp_staple1 = QPushButton("📌 Đề 1 ghim góc")
-        self.btn_qp_staple1.setToolTip("Đề thi bấm 1 ghim ở góc trên bên trái")
-        self.btn_qp_staple1.setStyleSheet("background-color: #fce7f3; color: #9d174d; font-weight: bold; padding: 4px;")
-        self.btn_qp_staple1.clicked.connect(lambda: self.apply_quick_preset("📌 Đề thi A4 kèm 1 ghim góc"))
-        qp_layout.addWidget(self.btn_qp_staple1, 1, 0)
-
-        self.btn_qp_staple2 = QPushButton("📌 Tài liệu 2 ghim")
-        self.btn_qp_staple2.setToolTip("Tài liệu dày dập 2 ghim dọc mép gáy bên trái")
-        self.btn_qp_staple2.setStyleSheet("background-color: #fce7f3; color: #9d174d; font-weight: bold; padding: 4px;")
-        self.btn_qp_staple2.clicked.connect(lambda: self.apply_quick_preset("📌 Tài liệu dày kèm 2 ghim gáy"))
-        qp_layout.addWidget(self.btn_qp_staple2, 1, 1)
-
-        self.btn_qp_cover_tray2 = QPushButton("🎨 Bìa Khay 2 + Ruột")
-        self.btn_qp_cover_tray2.setToolTip("Trang 1 lấy từ Khay 2 (giấy bìa màu), ruột in 2 mặt từ Khay 1")
-        self.btn_qp_cover_tray2.setStyleSheet("background-color: #f3e8ff; color: #6b21a8; font-weight: bold; padding: 4px;")
-        self.btn_qp_cover_tray2.clicked.connect(lambda: self.apply_quick_preset("🎨 Bìa Khay 2 + Ruột 2 mặt (Giáo trình)"))
-        qp_layout.addWidget(self.btn_qp_cover_tray2, 1, 2)
-
-        self.btn_qp_single = QPushButton("📄 Đề 1 mặt (Đơn)")
-        self.btn_qp_single.setToolTip("In 1 mặt chuẩn A4 đen trắng")
-        self.btn_qp_single.setStyleSheet("background-color: #f3f4f6; color: #374151; font-weight: bold; padding: 4px;")
-        self.btn_qp_single.clicked.connect(lambda: self.apply_quick_preset("Phiếu học tập (A4, 1 mặt, Đen trắng)"))
-        qp_layout.addWidget(self.btn_qp_single, 1, 3)
+        self.qp_grid_layout = QGridLayout()
+        self.qp_grid_layout.setContentsMargins(0, 0, 0, 0)
+        self.qp_grid_layout.setSpacing(5)
+        qp_outer_layout.addLayout(self.qp_grid_layout)
+        self.quick_preset_widgets = []
 
         print_vbox.addWidget(qp_box)
 
@@ -1870,14 +1853,8 @@ class MainWindow(QMainWindow):
         self.cb_printers.blockSignals(False)
         self.on_printer_changed()
 
-        # 2. Load presets
-        self.cb_presets.blockSignals(True)
-        self.cb_presets.clear()
-        self.cb_presets.addItem("-- Chọn mẫu cài sẵn --", None)
-        presets = get_presets()
-        for pr in presets:
-            self.cb_presets.addItem(pr['name'], pr)
-        self.cb_presets.blockSignals(False)
+        # 2. Load presets (dong bo dropdown + thanh chon nhanh 1-cham)
+        self.refresh_presets_ui()
 
         # 3. Load Requesters từ RAM cache
         self.load_requesters_dropdown()
@@ -2481,6 +2458,160 @@ class MainWindow(QMainWindow):
         summary = f"🏷️ {orig_txt} → {target_txt} | {duplex_txt} | {color_txt} | {layout_txt} | {staple_txt} | {cover_txt} | {eng_txt}"
         self.lbl_config_summary.setText(summary)
 
+    def _get_quick_preset_colors(self, preset: dict):
+        """Chon bang mau (bg, fg, border) cho chip mau cau hinh nhanh."""
+        layout_mode = preset.get("layout_mode", "standard")
+        duplex = int(preset.get("duplex", 1))
+        staple = int(preset.get("staple") or 0)
+        cover_mode = int(preset.get("cover_mode") or 0)
+
+        if layout_mode == "booklet" or duplex == 3:
+            return ("#fef3c7", "#92400e", "#fcd34d")
+        if layout_mode == "2up":
+            return ("#e0e7ff", "#3730a3", "#c7d2fe")
+        if staple in (1, 2):
+            return ("#fce7f3", "#9d174d", "#fbcfe8")
+        if cover_mode in (1, 2, 3):
+            return ("#f3e8ff", "#6b21a8", "#e9d5ff")
+        if duplex == 0:
+            return ("#f3f4f6", "#374151", "#d1d5db")
+        return ("#dbeafe", "#1e40af", "#bfdbfe")
+
+    def _format_preset_tooltip(self, preset: dict) -> str:
+        """Tao tooltip chi tiet cho nut mau cau hinh nhanh."""
+        orig = preset.get("original_paper", "auto")
+        orig_txt = "Tự động" if orig == "auto" else orig
+        paper = preset.get("paper", "A4")
+        duplex = int(preset.get("duplex", 1))
+        duplex_txt = "2 mặt (lật cạnh dài)" if duplex == 1 else ("2 mặt (lật cạnh ngắn)" if duplex == 2 else "1 mặt")
+        color_txt = "In màu" if int(preset.get("color", 0)) == 1 else "Đen trắng"
+        layout_mode = preset.get("layout_mode", "standard")
+        layout_txt = "2-Up (2 trang/mặt)" if layout_mode == "2up" else ("Booklet" if layout_mode == "booklet" else "Chuẩn")
+        staple = int(preset.get("staple") or 0)
+        staple_map = {0: "Không ghim", 1: "1 ghim góc", 2: "2 ghim gáy", 3: "Ghim giữa"}
+        cover = int(preset.get("cover_mode") or 0)
+        cover_map = {0: "Không bìa", 1: "Bìa trước Khay 2", 2: "Bìa trước & sau Khay 2", 3: "Toàn bộ Khay 2"}
+
+        lines = [
+            preset.get("name", ""),
+            f"• Khổ giấy: {orig_txt} → {paper}",
+            f"• Kiểu in: {duplex_txt} | {color_txt}",
+            f"• Bố cục: {layout_txt} | Ghim: {staple_map.get(staple, 'Không')}",
+            f"• Bìa & Khay: {cover_map.get(cover, 'Mặc định')}",
+        ]
+        note = (preset.get("note") or "").strip()
+        if note:
+            lines.append(f"• Ghi chú: {note}")
+        return "\n".join(lines)
+
+    def rebuild_quick_presets_grid(self, presets: list):
+        """Render dong luoi nut Chon nhanh cau hinh mau (1-cham) tu danh sach presets trong CSDL."""
+        if not hasattr(self, "qp_grid_layout"):
+            return
+
+        while self.qp_grid_layout.count():
+            item = self.qp_grid_layout.takeAt(0)
+            w = item.widget()
+            if w is not None:
+                w.setParent(None)
+                w.deleteLater()
+
+        self.quick_preset_widgets = []
+
+        if not presets:
+            lbl_empty = QLabel("Chưa có mẫu cấu hình nhanh nào. Bấm '➕ Thêm mẫu nhanh' để lưu cấu hình hiện tại.")
+            lbl_empty.setAlignment(Qt.AlignCenter)
+            lbl_empty.setWordWrap(True)
+            lbl_empty.setStyleSheet("color: #64748b; font-style: italic; font-size: 8.5pt; padding: 8px;")
+            self.qp_grid_layout.addWidget(lbl_empty, 0, 0, 1, 2)
+            return
+
+        for idx, preset in enumerate(presets):
+            pid = preset["id"]
+            pname = preset["name"]
+            bg, fg, border = self._get_quick_preset_colors(preset)
+
+            chip = QFrame()
+            chip.setStyleSheet(
+                f"QFrame {{ background-color: {bg}; border: 1px solid {border}; border-radius: 5px; }}"
+            )
+            chip_layout = QHBoxLayout(chip)
+            chip_layout.setContentsMargins(0, 0, 0, 0)
+            chip_layout.setSpacing(0)
+
+            display_name = pname if len(pname) <= 28 else pname[:27] + "…"
+            btn_apply = QPushButton(display_name)
+            btn_apply.setCursor(Qt.PointingHandCursor)
+            btn_apply.setToolTip(self._format_preset_tooltip(preset))
+            btn_apply.setStyleSheet(
+                f"QPushButton {{ background: transparent; color: {fg}; font-weight: bold; "
+                f"padding: 5px 6px; border: none; text-align: left; font-size: 8.5pt; }}"
+                f"QPushButton:hover {{ background-color: rgba(255, 255, 255, 0.45); border-radius: 4px; }}"
+            )
+            btn_apply.clicked.connect(lambda checked=False, p_id=pid: self.apply_quick_preset_by_id(p_id))
+            chip_layout.addWidget(btn_apply, 1)
+
+            btn_del = QPushButton("✕")
+            btn_del.setFixedWidth(26)
+            btn_del.setCursor(Qt.PointingHandCursor)
+            btn_del.setToolTip(f"Xóa mẫu '{pname}'")
+            btn_del.setStyleSheet(
+                f"QPushButton {{ background: transparent; color: {fg}; font-weight: bold; "
+                f"padding: 5px 2px; border: none; border-left: 1px solid {border}; font-size: 8.5pt; }}"
+                f"QPushButton:hover {{ background-color: #fee2e2; color: #dc2626; border-top-right-radius: 4px; border-bottom-right-radius: 4px; }}"
+            )
+            btn_del.clicked.connect(lambda checked=False, p_id=pid, p_name=pname: self.confirm_delete_preset(p_id, p_name))
+            chip_layout.addWidget(btn_del)
+
+            self.qp_grid_layout.addWidget(chip, idx // 2, idx % 2)
+            self.quick_preset_widgets.append({
+                "id": pid,
+                "name": pname,
+                "container": chip,
+                "apply_btn": btn_apply,
+                "delete_btn": btn_del,
+            })
+
+    def refresh_presets_ui(self, select_preset_id: int = None):
+        """Tai lai danh sach mau cau hinh cho ca ComboBox ben trai va luoi nut nhanh 1-cham."""
+        if select_preset_id is None:
+            curr = self.cb_presets.currentData()
+            if isinstance(curr, dict) and curr.get("id"):
+                select_preset_id = curr["id"]
+
+        presets = get_presets()
+
+        self.cb_presets.blockSignals(True)
+        self.cb_presets.clear()
+        self.cb_presets.addItem("-- Chọn mẫu cài sẵn --", None)
+        selected_idx = 0
+        for pr in presets:
+            self.cb_presets.addItem(pr["name"], pr)
+            if select_preset_id is not None and pr.get("id") == select_preset_id:
+                selected_idx = self.cb_presets.count() - 1
+        self.cb_presets.setCurrentIndex(selected_idx)
+        self.cb_presets.blockSignals(False)
+
+        self.rebuild_quick_presets_grid(presets)
+
+    def apply_quick_preset_by_id(self, preset_id: int):
+        """Ap dung nhanh mot mau cau hinh theo ID."""
+        target_preset = get_preset_by_id(preset_id)
+        if not target_preset:
+            self.refresh_presets_ui()
+            QMessageBox.information(self, "Thông báo", "Mẫu cấu hình này không còn tồn tại.")
+            return
+
+        self.apply_preset_data(target_preset)
+        for i in range(self.cb_presets.count()):
+            p = self.cb_presets.itemData(i)
+            if p and p.get("id") == target_preset["id"]:
+                self.cb_presets.blockSignals(True)
+                self.cb_presets.setCurrentIndex(i)
+                self.cb_presets.blockSignals(False)
+                break
+        self.status_bar_label.setText(f"✅ Đã áp dụng mẫu cấu hình: '{target_preset['name']}'")
+
     def apply_quick_preset(self, preset_name: str):
         """Ap dung nhanh mot mau cau hinh bang 1 cu click chuot"""
         presets = get_presets()
@@ -2494,7 +2625,7 @@ class MainWindow(QMainWindow):
             # Cap nhat dropdown
             for i in range(self.cb_presets.count()):
                 p = self.cb_presets.itemData(i)
-                if p and p.get('name') == target_preset['name']:
+                if p and (p.get('id') == target_preset.get('id') or p.get('name') == target_preset['name']):
                     self.cb_presets.blockSignals(True)
                     self.cb_presets.setCurrentIndex(i)
                     self.cb_presets.blockSignals(False)
@@ -2502,6 +2633,28 @@ class MainWindow(QMainWindow):
             self.status_bar_label.setText(f"✅ Đã áp dụng mẫu cấu hình: '{target_preset['name']}'")
         else:
             QMessageBox.information(self, "Thông báo", f"Không tìm thấy mẫu cấu hình '{preset_name}'. Bạn có thể mở '⚙️ Thiết lập chi tiết' để tạo mẫu.")
+
+    def confirm_delete_preset(self, preset_id: int, preset_name: str) -> bool:
+        """Hoi xac nhan va xoa mau cau hinh nhanh khoi CSDL, dong bo lai giao dien."""
+        reply = QMessageBox.question(
+            self, "Xác nhận xóa mẫu",
+            f"Bạn có chắc chắn muốn xóa mẫu cấu hình '{preset_name}' không?",
+            QMessageBox.Yes | QMessageBox.No
+        )
+        if reply == QMessageBox.Yes:
+            delete_preset(preset_id)
+            self.refresh_presets_ui()
+            self.status_bar_label.setText(f"🗑️ Đã xóa mẫu cấu hình: '{preset_name}'")
+            return True
+        return False
+
+    def delete_selected_preset_from_combo(self):
+        """Xoa mau cau hinh dang duoc chon o ComboBox ben trai."""
+        p = self.cb_presets.currentData()
+        if not p or not p.get("id"):
+            QMessageBox.warning(self, "Chưa chọn mẫu", "Vui lòng chọn một mẫu cấu hình trong danh sách để xóa!")
+            return
+        self.confirm_delete_preset(p["id"], p["name"])
 
     def apply_preset(self, index):
         preset = self.cb_presets.itemData(index)
@@ -2614,13 +2767,10 @@ class MainWindow(QMainWindow):
             devmode_bytes=self.current_devmode_bytes
         )
         dlg.config_applied.connect(self.apply_preset_data)
-        if dlg.exec():
-            self.cb_presets.blockSignals(True)
-            self.cb_presets.clear()
-            self.cb_presets.addItem("-- Chọn mẫu cài sẵn --", None)
-            for pr in get_presets():
-                self.cb_presets.addItem(pr['name'], pr)
-            self.cb_presets.blockSignals(False)
+        dlg.presets_changed.connect(self.refresh_presets_ui)
+        accepted = dlg.exec()
+        self.refresh_presets_ui()
+        if accepted:
             self.update_driver_status_strip()
             self.recalculate_cost()
 
@@ -2630,26 +2780,28 @@ class MainWindow(QMainWindow):
         name, ok = QInputDialog.getText(
             self, "Lưu cấu hình in hiện tại", "Nhập tên cho mẫu cấu hình mới:"
         )
-        if ok and name.strip():
+        if ok:
+            clean_name = name.strip()
+            if not clean_name:
+                QMessageBox.warning(self, "Thiếu tên mẫu", "Vui lòng nhập tên cho mẫu cấu hình mới!")
+                return
+            if get_preset_by_name(clean_name):
+                QMessageBox.warning(
+                    self, "Tên mẫu đã tồn tại",
+                    f"Mẫu cấu hình '{clean_name}' đã tồn tại. Vui lòng nhập tên khác!"
+                )
+                return
+
             cfg = self._get_current_full_config()
-            cfg["name"] = name.strip()
+            cfg["name"] = clean_name
             cfg.pop("devmode_bytes", None)
             cfg.pop("cover_tray_code", None)
             cfg.pop("print_engine", None)
             try:
                 preset_id = create_preset(cfg)
-                QMessageBox.information(self, "Thành công", f"Đã lưu thành công mẫu cấu hình:\n'{name.strip()}'")
-                self.cb_presets.blockSignals(True)
-                self.cb_presets.clear()
-                self.cb_presets.addItem("-- Chọn mẫu cài sẵn --", None)
-                for pr in get_presets():
-                    self.cb_presets.addItem(pr['name'], pr)
-                for i in range(self.cb_presets.count()):
-                    item = self.cb_presets.itemData(i)
-                    if item and item.get('id') == preset_id:
-                        self.cb_presets.setCurrentIndex(i)
-                        break
-                self.cb_presets.blockSignals(False)
+                self.refresh_presets_ui(select_preset_id=preset_id)
+                self.status_bar_label.setText(f"✅ Đã lưu mẫu cấu hình nhanh: '{clean_name}'")
+                QMessageBox.information(self, "Thành công", f"Đã lưu thành công mẫu cấu hình:\n'{clean_name}'")
             except Exception as e:
                 QMessageBox.critical(self, "Lỗi lưu mẫu", f"Không thể lưu mẫu cấu hình:\n{e}")
 

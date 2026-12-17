@@ -13,11 +13,13 @@ import pymupdf
 from PIL import Image
 
 from tests._test_helpers import IsolatedTestDBMixin
+from app.db.connection import init_db
 from app.db.models import (
     add_price_rule, add_requester, create_preset, create_print_job,
-    get_pending_sync_count, get_preset_by_id, get_price, get_print_job_by_id,
-    get_requesters, normalize_paper_name, save_or_update_printer,
-    set_setting, update_class_student_count, update_print_job_status
+    delete_preset, get_pending_sync_count, get_preset_by_id, get_presets,
+    get_price, get_print_job_by_id, get_requesters, normalize_paper_name,
+    save_or_update_printer, set_setting, update_class_student_count,
+    update_print_job_status
 )
 from app.services.booklet import scale_pdf_to_target_paper, split_cover_and_body_pdf
 from app.services.cloud_sync import import_sync_packages
@@ -333,6 +335,122 @@ class DriverAndUpgradesTests(unittest.TestCase, IsolatedTestDBMixin):
         finally:
             QMessageBox.information = orig_info
             QMessageBox.warning = orig_warn
+
+
+class QuickPresetsTests(unittest.TestCase, IsolatedTestDBMixin):
+    @classmethod
+    def setUpClass(cls):
+        cls.setup_isolated_db()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.teardown_isolated_db()
+
+    def test_quick_presets_add_delete_and_no_reseed(self):
+        # 1. Default presets are seeded on first init, and deleting one survives init_db()
+        initial_presets = get_presets()
+        self.assertGreaterEqual(len(initial_presets), 8)
+        first_id = initial_presets[0]["id"]
+        first_name = initial_presets[0]["name"]
+
+        self.assertTrue(delete_preset(first_id))
+        init_db()
+        remaining_names = [p["name"] for p in get_presets()]
+        self.assertNotIn(first_name, remaining_names)
+
+        # 2. Offscreen PySide6 UI check: dynamic chips, apply, add, delete, dialog sync, empty state
+        os.environ["QT_QPA_PLATFORM"] = "offscreen"
+        from PySide6.QtWidgets import QApplication, QMessageBox
+        from app.ui.main_window import MainWindow
+        from app.ui.print_config_dialog import PrintConfigDialog
+
+        app = QApplication.instance() or QApplication([])
+        orig_info = QMessageBox.information
+        orig_warn = QMessageBox.warning
+        orig_question = QMessageBox.question
+        QMessageBox.information = staticmethod(lambda *a, **kw: QMessageBox.Ok)
+        QMessageBox.warning = staticmethod(lambda *a, **kw: QMessageBox.Ok)
+        QMessageBox.question = staticmethod(lambda *a, **kw: QMessageBox.Yes)
+        try:
+            win = MainWindow()
+            win.load_initial_data()
+            app.processEvents()
+
+            self.assertEqual(len(win.quick_preset_widgets), len(get_presets()))
+
+            # Create a new custom preset and refresh UI
+            custom_id = create_preset({
+                "name": "Mẫu Test A3 Màu 1 Mặt",
+                "original_paper": "auto",
+                "paper": "A3",
+                "fit_to_paper": 1,
+                "duplex": 0,
+                "color": 1,
+                "layout_mode": "standard",
+                "staple": 0,
+                "cover_mode": 0,
+                "tray": "auto",
+                "copies": 2,
+                "orientation": "auto",
+            })
+            win.refresh_presets_ui(select_preset_id=custom_id)
+            app.processEvents()
+
+            widget_entry = next((w for w in win.quick_preset_widgets if w["id"] == custom_id), None)
+            self.assertIsNotNone(widget_entry)
+
+            # Clicking apply_btn applies its configuration and syncs cb_presets
+            widget_entry["apply_btn"].click()
+            app.processEvents()
+            self.assertEqual(win.get_selected_paper_canonical(), "A3")
+            self.assertEqual(win.cb_duplex.currentData(), 0)
+            self.assertEqual(win.cb_color.currentData(), 1)
+            self.assertEqual(win.cb_presets.currentData()["id"], custom_id)
+
+            # Deleting via MainWindow.confirm_delete_preset removes from DB, chips, and combo
+            self.assertTrue(win.confirm_delete_preset(custom_id, "Mẫu Test A3 Màu 1 Mặt"))
+            app.processEvents()
+            self.assertIsNone(get_preset_by_id(custom_id))
+            self.assertFalse(any(w["id"] == custom_id for w in win.quick_preset_widgets))
+            self.assertEqual(win.cb_presets.count(), len(get_presets()) + 1)
+
+            # Deleting via PrintConfigDialog updates MainWindow immediately via presets_changed
+            dlg_preset_id = create_preset({
+                "name": "Mẫu Test Dialog Delete",
+                "paper": "A4",
+                "duplex": 1,
+                "color": 0,
+            })
+            win.refresh_presets_ui()
+            dlg = PrintConfigDialog(win, initial_config=win._get_current_full_config(), printer_name=win.get_selected_printer_name())
+            dlg.presets_changed.connect(win.refresh_presets_ui)
+            for i in range(dlg.cb_presets.count()):
+                item = dlg.cb_presets.itemData(i)
+                if item and item.get("id") == dlg_preset_id:
+                    dlg.cb_presets.setCurrentIndex(i)
+                    break
+            dlg.delete_current_preset()
+            app.processEvents()
+            self.assertIsNone(get_preset_by_id(dlg_preset_id))
+            self.assertFalse(any(w["id"] == dlg_preset_id for w in win.quick_preset_widgets))
+            dlg.reject()
+            dlg.close()
+
+            # 3. Deleting ALL presets renders empty state cleanly and persists across init_db()
+            for p in list(get_presets()):
+                win.confirm_delete_preset(p["id"], p["name"])
+            app.processEvents()
+            self.assertEqual(len(get_presets()), 0)
+            self.assertEqual(len(win.quick_preset_widgets), 0)
+            self.assertEqual(win.cb_presets.count(), 1)
+
+            init_db()
+            self.assertEqual(len(get_presets()), 0)
+            win.close()
+        finally:
+            QMessageBox.information = orig_info
+            QMessageBox.warning = orig_warn
+            QMessageBox.question = orig_question
 
 
 if __name__ == "__main__":

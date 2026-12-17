@@ -4,6 +4,7 @@ using PdfSharp.Pdf;
 using PdfSharp.Pdf.IO;
 using PDFtoImage;
 using QuanLyInAn.Core.Helpers;
+using SkiaSharp;
 
 namespace QuanLyInAn.Core.Services;
 
@@ -45,12 +46,33 @@ public sealed class PdfProcessingService
         {
             try
             {
-                return Conversion.GetPageCount(pdfPath);
+                using var stream = File.OpenRead(pdfPath);
+                return Conversion.GetPageCount(stream);
             }
             catch
             {
                 return 0;
             }
+        }
+    }
+
+    public (double WidthPt, double HeightPt) GetPageSizePoints(string pdfPath, int pageIndex0Based = 0)
+    {
+        if (string.IsNullOrWhiteSpace(pdfPath) || !File.Exists(pdfPath))
+            return (595.0, 842.0);
+
+        try
+        {
+            using var doc = PdfReader.Open(pdfPath, PdfDocumentOpenMode.Import);
+            if (doc.PageCount == 0)
+                return (595.0, 842.0);
+            int idx = Math.Clamp(pageIndex0Based, 0, doc.PageCount - 1);
+            var page = doc.Pages[idx];
+            return (page.Width.Point, page.Height.Point);
+        }
+        catch
+        {
+            return (595.0, 842.0);
         }
     }
 
@@ -83,6 +105,68 @@ public sealed class PdfProcessingService
         }
     }
 
+    public static (List<int> Pages1Based, string? Error) ParsePageRangesStrict(string? rangeText, int totalPages)
+    {
+        if (totalPages <= 0) totalPages = 1;
+        string raw = (rangeText ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(raw))
+            return (Enumerable.Range(1, totalPages).ToList(), null);
+
+        var selected = new SortedSet<int>();
+        foreach (string partRaw in raw.Split(',', StringSplitOptions.TrimEntries))
+        {
+            if (string.IsNullOrEmpty(partRaw))
+                return ([], "Khoảng trang có dấu phẩy dư thừa.");
+
+            if (partRaw.Contains('-'))
+            {
+                string[] bounds = partRaw.Split('-');
+                if (bounds.Length != 2 ||
+                    !int.TryParse(bounds[0].Trim(), out int start) ||
+                    !int.TryParse(bounds[1].Trim(), out int end))
+                {
+                    return ([], $"Cú pháp khoảng trang không hợp lệ: '{partRaw}'. Ví dụ đúng: 1-3, 5");
+                }
+                if (start < 1 || end > totalPages || start > end)
+                    return ([], $"Khoảng trang '{partRaw}' vượt ngoài phạm vi 1..{totalPages}.");
+
+                for (int p = start; p <= end; p++)
+                    selected.Add(p);
+            }
+            else
+            {
+                if (!int.TryParse(partRaw, out int p))
+                    return ([], $"Số trang không hợp lệ: '{partRaw}'.");
+                if (p < 1 || p > totalPages)
+                    return ([], $"Trang {p} vượt ngoài tổng số {totalPages} trang.");
+                selected.Add(p);
+            }
+        }
+
+        if (selected.Count == 0)
+            return ([], "Không có trang nào được chọn.");
+
+        return (selected.ToList(), null);
+    }
+
+    public string ExtractPagesToNewPdf(string inputPdfPath, string outputPdfPath, IReadOnlyList<int> pages1Based)
+    {
+        if (!File.Exists(inputPdfPath))
+            throw new FileNotFoundException($"Không tìm thấy file PDF: {inputPdfPath}");
+
+        using var srcDoc = PdfReader.Open(inputPdfPath, PdfDocumentOpenMode.Import);
+        using var outDoc = new PdfDocument();
+        foreach (int p in pages1Based)
+        {
+            if (p >= 1 && p <= srcDoc.PageCount)
+                outDoc.AddPage(srcDoc.Pages[p - 1]);
+        }
+
+        EnsureParentDir(outputPdfPath);
+        outDoc.Save(outputPdfPath);
+        return outputPdfPath;
+    }
+
     public byte[] RenderPageToPngBytes(string pdfPath, int pageIndex0Based, int dpi = 130)
     {
         if (!File.Exists(pdfPath))
@@ -93,9 +177,16 @@ public sealed class PdfProcessingService
         if (_previewCache.TryGetValue(key, out byte[]? cached))
             return cached;
 
+        using var pdfStream = File.OpenRead(pdfPath);
         using var ms = new MemoryStream();
-        var opts = new RenderOptions { Dpi = dpi, WithAspectRatio = true, AntiAliasing = PdfAntiAliasing.All };
-        Conversion.SavePng(ms, pdfPath, pageIndex0Based, options: opts);
+        var opts = new RenderOptions
+        {
+            Dpi = dpi,
+            WithAspectRatio = true,
+            AntiAliasing = PdfAntiAliasing.All,
+            BackgroundColor = SKColors.White
+        };
+        Conversion.SavePng(ms, pdfStream, page: pageIndex0Based, leaveOpen: false, options: opts);
         byte[] bytes = ms.ToArray();
 
         lock (_cacheLock)
@@ -113,6 +204,68 @@ public sealed class PdfProcessingService
         }
 
         return bytes;
+    }
+
+    public (int Width, int Height, byte[] Bgr24Bytes) RenderPageToBgr24(
+        string pdfPath,
+        int pageIndex0Based,
+        int dpi,
+        bool rotate90)
+    {
+        using var pdfStream = File.OpenRead(pdfPath);
+        var opts = new RenderOptions
+        {
+            Dpi = Math.Clamp(dpi, 72, 600),
+            WithAspectRatio = true,
+            AntiAliasing = PdfAntiAliasing.All,
+            Rotation = rotate90 ? PdfRotation.Rotate90 : PdfRotation.Rotate0,
+            BackgroundColor = SKColors.White
+        };
+
+        using SKBitmap bmp = Conversion.ToImage(pdfStream, page: pageIndex0Based, leaveOpen: false, options: opts);
+        int w = bmp.Width;
+        int h = bmp.Height;
+        int stride = ((w * 3 + 3) / 4) * 4;
+        byte[] bgr = new byte[stride * h];
+
+        using SKBitmap bgraBmp = bmp.ColorType == SKColorType.Bgra8888
+            ? bmp
+            : bmp.Copy(SKColorType.Bgra8888);
+
+        ReadOnlySpan<byte> src = bgraBmp.GetPixelSpan();
+        int srcRowBytes = w * 4;
+        for (int y = 0; y < h; y++)
+        {
+            int srcOffset = y * srcRowBytes;
+            int dstOffset = y * stride;
+            for (int x = 0; x < w; x++)
+            {
+                int si = srcOffset + x * 4;
+                int di = dstOffset + x * 3;
+                byte a = src[si + 3];
+                if (a == 255)
+                {
+                    bgr[di] = src[si];         // B
+                    bgr[di + 1] = src[si + 1]; // G
+                    bgr[di + 2] = src[si + 2]; // R
+                }
+                else if (a == 0)
+                {
+                    bgr[di] = 255;
+                    bgr[di + 1] = 255;
+                    bgr[di + 2] = 255;
+                }
+                else
+                {
+                    int inv = 255 - a;
+                    bgr[di] = (byte)((src[si] * a + 255 * inv) / 255);
+                    bgr[di + 1] = (byte)((src[si + 1] * a + 255 * inv) / 255);
+                    bgr[di + 2] = (byte)((src[si + 2] * a + 255 * inv) / 255);
+                }
+            }
+        }
+
+        return (w, h, bgr);
     }
 
     public string ScalePdfToTargetPaper(
@@ -329,6 +482,75 @@ public sealed class PdfProcessingService
         }
 
         return (null, inputPdfPath);
+    }
+
+    /// <summary>
+    /// Splits a PDF into front cover, body, and back cover parts based on cover position and cover duplex (1-sided = 1 page per cover, 2-sided = 2 pages per cover).
+    /// </summary>
+    public (string? FrontCoverPdf, string? BodyPdf, string? BackCoverPdf) SplitCoverPartsPdf(
+        string inputPdfPath,
+        string tempDir,
+        string stamp,
+        int coverMode,
+        int coverDuplex = 0)
+    {
+        if (!File.Exists(inputPdfPath))
+            throw new FileNotFoundException($"Không tìm thấy file PDF: {inputPdfPath}");
+
+        if (coverMode is not (1 or 2 or 4))
+            return (null, inputPdfPath, null);
+
+        using var srcDoc = PdfReader.Open(inputPdfPath, PdfDocumentOpenMode.Import);
+        int totalPages = srcDoc.PageCount;
+        if (totalPages == 0)
+            return (null, null, null);
+
+        Directory.CreateDirectory(tempDir);
+
+        string SaveSlice(int startIdx, int count, string suffix)
+        {
+            string outPath = Path.Combine(tempDir, $"{suffix}_{stamp}.pdf");
+            using var outDoc = new PdfDocument();
+            for (int i = 0; i < count; i++)
+                outDoc.AddPage(srcDoc.Pages[startIdx + i]);
+            outDoc.Save(outPath);
+            return outPath;
+        }
+
+        int coverPages = coverDuplex == 0 ? 1 : 2;
+
+        if (coverMode == 1) // Chi bia truoc
+        {
+            int frontCount = Math.Min(coverPages, totalPages);
+            string frontPdf = SaveSlice(0, frontCount, "cover_front");
+            string? bodyPdf = totalPages > frontCount ? SaveSlice(frontCount, totalPages - frontCount, "body") : null;
+            return (frontPdf, bodyPdf, null);
+        }
+
+        if (coverMode == 4) // Chi bia sau
+        {
+            int backCount = Math.Min(coverPages, totalPages);
+            int backStart = totalPages - backCount;
+            string? bodyPdf = backStart > 0 ? SaveSlice(0, backStart, "body") : null;
+            string backPdf = SaveSlice(backStart, backCount, "cover_back");
+            return (null, bodyPdf, backPdf);
+        }
+
+        // coverMode == 2: Ca bia truoc & bia sau
+        if (totalPages <= coverPages)
+            return (SaveSlice(0, totalPages, "cover_front"), null, null);
+
+        if (totalPages <= coverPages * 2)
+        {
+            string frontPdf = SaveSlice(0, coverPages, "cover_front");
+            string backPdf = SaveSlice(coverPages, totalPages - coverPages, "cover_back");
+            return (frontPdf, null, backPdf);
+        }
+
+        string fPdf = SaveSlice(0, coverPages, "cover_front");
+        string bPdf = SaveSlice(coverPages, totalPages - coverPages * 2, "body");
+        string bkPdf = SaveSlice(totalPages - coverPages, coverPages, "cover_back");
+        return (fPdf, bPdf, bkPdf);
     }
 
     private static void PlaceSubpage(XGraphics gfx, XPdfForm form, int pageNum1Based, int maxPages, XRect targetRect)

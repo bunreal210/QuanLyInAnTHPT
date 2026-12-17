@@ -7,6 +7,17 @@ import shutil
 
 logger = logging.getLogger("print_manager.db")
 
+DEFAULT_PRESETS = [
+    ("📄 Đề thi A4 chuẩn (2 mặt, Đen trắng)", None, 'auto', 'A4', 1, 1, 0, 'standard', 0, 0, 'auto', 1, 'auto', "In đề thi / kiểm tra 2 mặt chuẩn A4"),
+    ("📖 Sách Booklet A4 (Gập đôi, Ghim giữa)", None, 'auto', 'A4', 1, 2, 0, 'booklet', 3, 0, 'auto', 1, 'auto', "Đóng sách Booklet A4 gập đôi ghim giữa"),
+    ("📖 Sách Booklet A3 (Khổ A3 gập đôi ra sách A4)", None, 'auto', 'A3', 1, 2, 0, 'booklet', 3, 0, 'auto', 1, 'auto', "Tài liệu A3 gập đôi thành sách A4"),
+    ("📑 In 2 trang vào 1 mặt (2-Up tiết kiệm giấy)", None, 'auto', 'A4', 1, 1, 0, '2up', 0, 0, 'auto', 1, 'auto', "Ghép 2 trang tài liệu lên 1 mặt giấy"),
+    ("📌 Đề thi A4 kèm 1 ghim góc", None, 'auto', 'A4', 1, 1, 0, 'standard', 1, 0, 'auto', 1, 'auto', "Đề thi nhiều trang dập 1 ghim góc trên trái"),
+    ("📌 Tài liệu dày kèm 2 ghim gáy", None, 'auto', 'A4', 1, 1, 0, 'standard', 2, 0, 'auto', 1, 'auto', "Tài liệu chuyên đề dập 2 ghim mép gáy"),
+    ("🎨 Bìa Khay 2 + Ruột 2 mặt (Giáo trình)", None, 'auto', 'A4', 1, 1, 0, 'standard', 0, 1, 'tray1', 1, 'auto', "Trang 1 lấy từ Khay 2 (giấy bìa), ruột in 2 mặt từ Khay 1"),
+    ("Phiếu học tập (A4, 1 mặt, Đen trắng)", None, 'auto', 'A4', 1, 0, 0, 'standard', 0, 0, 'auto', 1, 'auto', "Phiếu học tập hoặc đề 1 mặt đơn"),
+]
+
 def is_dir_writable(path: str) -> bool:
     """Kiem tra xem thu muc co the ghi duoc hay khong"""
     try:
@@ -311,23 +322,15 @@ def _seed_default_data(conn):
             default_prices
         )
 
-    # 4. Nap mau cau hinh in cai san (presets)
-    default_presets = [
-        ("📄 Đề thi A4 chuẩn (2 mặt, Đen trắng)", None, 'auto', 'A4', 1, 1, 0, 'standard', 0, 0, 'auto', 1, 'auto', "In đề thi / kiểm tra 2 mặt chuẩn A4"),
-        ("📖 Sách Booklet A4 (Gập đôi, Ghim giữa)", None, 'auto', 'A4', 1, 2, 0, 'booklet', 3, 0, 'auto', 1, 'auto', "Đóng sách Booklet A4 gập đôi ghim giữa"),
-        ("📖 Sách Booklet A3 (Khổ A3 gập đôi ra sách A4)", None, 'auto', 'A3', 1, 2, 0, 'booklet', 3, 0, 'auto', 1, 'auto', "Tài liệu A3 gập đôi thành sách A4"),
-        ("📑 In 2 trang vào 1 mặt (2-Up tiết kiệm giấy)", None, 'auto', 'A4', 1, 1, 0, '2up', 0, 0, 'auto', 1, 'auto', "Ghép 2 trang tài liệu lên 1 mặt giấy"),
-        ("📌 Đề thi A4 kèm 1 ghim góc", None, 'auto', 'A4', 1, 1, 0, 'standard', 1, 0, 'auto', 1, 'auto', "Đề thi nhiều trang dập 1 ghim góc trên trái"),
-        ("📌 Tài liệu dày kèm 2 ghim gáy", None, 'auto', 'A4', 1, 1, 0, 'standard', 2, 0, 'auto', 1, 'auto', "Tài liệu chuyên đề dập 2 ghim mép gáy"),
-        ("🎨 Bìa Khay 2 + Ruột 2 mặt (Giáo trình)", None, 'auto', 'A4', 1, 1, 0, 'standard', 0, 1, 'tray1', 1, 'auto', "Trang 1 lấy từ Khay 2 (giấy bìa), ruột in 2 mặt từ Khay 1"),
-        ("Phiếu học tập (A4, 1 mặt, Đen trắng)", None, 'auto', 'A4', 1, 0, 0, 'standard', 0, 0, 'auto', 1, 'auto', "Phiếu học tập hoặc đề 1 mặt đơn"),
-    ]
-    for p in default_presets:
-        cursor.execute("SELECT id FROM presets WHERE name = ?", (p[0],))
-        if not cursor.fetchone():
-            cursor.execute(
-                """INSERT INTO presets 
-                   (name, printer_id, original_paper, paper, fit_to_paper, duplex, color, layout_mode, staple, cover_mode, tray, copies, orientation, note) 
+    # 4. Nap mau cau hinh in cai san (presets) - chi nap 1 lan duy nhat de nguoi dung co the xoa vinh vien
+    cursor.execute("SELECT value FROM settings WHERE key = 'presets_seeded'")
+    if not cursor.fetchone():
+        cursor.execute("SELECT COUNT(*) FROM presets")
+        if cursor.fetchone()[0] == 0:
+            cursor.executemany(
+                """INSERT INTO presets
+                   (name, printer_id, original_paper, paper, fit_to_paper, duplex, color, layout_mode, staple, cover_mode, tray, copies, orientation, note)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                p
+                DEFAULT_PRESETS
             )
+        cursor.execute("INSERT OR REPLACE INTO settings (key, value) VALUES ('presets_seeded', '1')")

@@ -21,10 +21,11 @@ public partial class App : Application
         var pricing = new PricingService(repo);
         var storage = new StorageService(repo);
         var pdf = new PdfProcessingService();
+        var winDriver = new WinDriverService(pdf);
         var inspector = new FastDocumentInspector(pdf);
         _officePool = new OfficeComPool();
         var converter = new DocumentConverterService(repo, pdf, _officePool);
-        var printer = new Win32PrintService(repo, pdf, _officePool);
+        var printer = new Win32PrintService(repo, pdf, winDriver, _officePool);
         var receipt = new ReceiptService();
         var excel = new ExcelSyncService(db, repo, storage);
         var reports = new ReportService(db);
@@ -34,7 +35,7 @@ public partial class App : Application
         Task.Run(() => DocumentConverterService.CleanOldTempFiles(12));
 
         var vm = new MainViewModel(
-            db, repo, pricing, storage, pdf, inspector, converter,
+            db, repo, pricing, storage, pdf, winDriver, inspector, converter,
             printer, receipt, excel, reports, backup, _deltaSync);
 
         var window = new MainWindow(vm);

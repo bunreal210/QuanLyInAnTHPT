@@ -138,6 +138,8 @@ public sealed class DatabaseService
         EnsureColumn(conn, tx, "presets", "layout_mode", "TEXT NOT NULL DEFAULT 'standard'");
         EnsureColumn(conn, tx, "presets", "staple", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn(conn, tx, "presets", "cover_mode", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(conn, tx, "presets", "cover_tray_code", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(conn, tx, "presets", "cover_duplex", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn(conn, tx, "presets", "tray", "TEXT NOT NULL DEFAULT 'auto'");
         EnsureColumn(conn, tx, "presets", "tray_code", "INTEGER DEFAULT 0");
         EnsureColumn(conn, tx, "presets", "media_type", "INTEGER DEFAULT 0");
@@ -281,7 +283,8 @@ public sealed class DatabaseService
             ["libreoffice_path"] = "",
             ["backup_dir"] = backupDir,
             ["auto_backup_days"] = "30",
-            ["print_engine"] = "sumatra",
+            ["print_engine"] = "gdi",
+            ["gdi_render_dpi"] = "300",
             ["school_name"] = "TRƯỜNG THPT BẮC ĐÔNG QUAN",
             ["cloud_sync_folder"] = "",
             ["cloud_auto_sync"] = "1"
@@ -335,6 +338,66 @@ public sealed class DatabaseService
                     ins.ExecuteNonQuery();
                 }
             }
+        }
+
+        // 4. Default presets (8 presets matching v2.0.0) - seed only once so deleted presets stay deleted
+        using var checkSeedCmd = conn.CreateCommand();
+        checkSeedCmd.Transaction = tx;
+        checkSeedCmd.CommandText = "SELECT value FROM settings WHERE key = 'presets_seeded' LIMIT 1;";
+        var seededObj = checkSeedCmd.ExecuteScalar();
+        if (seededObj == null)
+        {
+            using var countPresetsCmd = conn.CreateCommand();
+            countPresetsCmd.Transaction = tx;
+            countPresetsCmd.CommandText = "SELECT COUNT(*) FROM presets;";
+            long presetCount = (long)(countPresetsCmd.ExecuteScalar() ?? 0L);
+
+            if (presetCount == 0)
+            {
+                var defaultPresets = new (string Name, string OrigPaper, string Paper, int Fit, int Duplex, int Color, string Layout, int Staple, int Cover, string Tray, int Copies, string Orient, string Note)[]
+                {
+                    ("📄 Đề thi A4 chuẩn (2 mặt, Đen trắng)", "auto", "A4", 1, 1, 0, "standard", 0, 0, "auto", 1, "auto", "In đề thi / kiểm tra 2 mặt chuẩn A4"),
+                    ("📖 Sách Booklet A4 (Gập đôi, Ghim giữa)", "auto", "A4", 1, 2, 0, "booklet", 3, 0, "auto", 1, "auto", "Đóng sách Booklet A4 gập đôi ghim giữa"),
+                    ("📖 Sách Booklet A3 (Khổ A3 gập đôi ra sách A4)", "auto", "A3", 1, 2, 0, "booklet", 3, 0, "auto", 1, "auto", "Tài liệu A3 gập đôi thành sách A4"),
+                    ("📑 In 2 trang vào 1 mặt (2-Up tiết kiệm giấy)", "auto", "A4", 1, 1, 0, "2up", 0, 0, "auto", 1, "auto", "Ghép 2 trang tài liệu lên 1 mặt giấy"),
+                    ("📌 Đề thi A4 kèm 1 ghim góc", "auto", "A4", 1, 1, 0, "standard", 1, 0, "auto", 1, "auto", "Đề thi nhiều trang dập 1 ghim góc trên trái"),
+                    ("📌 Tài liệu dày kèm 2 ghim gáy", "auto", "A4", 1, 1, 0, "standard", 2, 0, "auto", 1, "auto", "Tài liệu chuyên đề dập 2 ghim mép gáy"),
+                    ("🎨 Bìa Khay 2 + Ruột 2 mặt (Giáo trình)", "auto", "A4", 1, 1, 0, "standard", 0, 1, "tray1", 1, "auto", "Trang 1 lấy từ Khay 2 (giấy bìa), ruột in 2 mặt từ Khay 1"),
+                    ("Phiếu học tập (A4, 1 mặt, Đen trắng)", "auto", "A4", 1, 0, 0, "standard", 0, 0, "auto", 1, "auto", "Phiếu học tập hoặc đề 1 mặt đơn")
+                };
+
+                string presetNow = DateTime.UtcNow.ToString("O");
+                foreach (var p in defaultPresets)
+                {
+                    using var insP = conn.CreateCommand();
+                    insP.Transaction = tx;
+                    insP.CommandText = """
+                        INSERT INTO presets (sync_uuid, name, printer_id, original_paper, paper, fit_to_paper, duplex, color, layout_mode, staple, cover_mode, tray, copies, orientation, note, updated_at)
+                        VALUES (@uuid, @name, NULL, @orig, @paper, @fit, @duplex, @color, @layout, @staple, @cover, @tray, @copies, @orient, @note, @now);
+                        """;
+                    insP.Parameters.AddWithValue("@uuid", Guid.NewGuid().ToString("N"));
+                    insP.Parameters.AddWithValue("@name", p.Name);
+                    insP.Parameters.AddWithValue("@orig", p.OrigPaper);
+                    insP.Parameters.AddWithValue("@paper", p.Paper);
+                    insP.Parameters.AddWithValue("@fit", p.Fit);
+                    insP.Parameters.AddWithValue("@duplex", p.Duplex);
+                    insP.Parameters.AddWithValue("@color", p.Color);
+                    insP.Parameters.AddWithValue("@layout", p.Layout);
+                    insP.Parameters.AddWithValue("@staple", p.Staple);
+                    insP.Parameters.AddWithValue("@cover", p.Cover);
+                    insP.Parameters.AddWithValue("@tray", p.Tray);
+                    insP.Parameters.AddWithValue("@copies", p.Copies);
+                    insP.Parameters.AddWithValue("@orient", p.Orient);
+                    insP.Parameters.AddWithValue("@note", p.Note);
+                    insP.Parameters.AddWithValue("@now", presetNow);
+                    insP.ExecuteNonQuery();
+                }
+            }
+
+            using var markSeededCmd = conn.CreateCommand();
+            markSeededCmd.Transaction = tx;
+            markSeededCmd.CommandText = "INSERT OR REPLACE INTO settings (key, value) VALUES ('presets_seeded', '1');";
+            markSeededCmd.ExecuteNonQuery();
         }
     }
 
