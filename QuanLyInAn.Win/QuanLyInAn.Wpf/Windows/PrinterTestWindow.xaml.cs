@@ -6,6 +6,7 @@ using System.Windows.Interop;
 using QuanLyInAn.Core.Data;
 using QuanLyInAn.Core.Models;
 using QuanLyInAn.Core.Services;
+using QuanLyInAn.Wpf.Helpers;
 
 namespace QuanLyInAn.Wpf.Windows;
 
@@ -21,6 +22,8 @@ public partial class PrinterTestWindow : Window
     public PrinterTestWindow(Repository repo, Win32PrintService printService, WinDriverService winDriver)
     {
         InitializeComponent();
+        WindowsPlatformHelper.FitWindowToWorkArea(this, 920, 700);
+        WindowsPlatformHelper.ApplyNativeChrome(this);
         _repo = repo;
         _printService = printService;
         _winDriver = winDriver;

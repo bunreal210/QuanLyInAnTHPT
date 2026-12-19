@@ -6,6 +6,7 @@ using QuanLyInAn.Core.Data;
 using QuanLyInAn.Core.Helpers;
 using QuanLyInAn.Core.Models;
 using QuanLyInAn.Core.Services;
+using QuanLyInAn.Wpf.Helpers;
 using QuanLyInAn.Wpf.Models;
 
 namespace QuanLyInAn.Wpf.Windows;
@@ -28,6 +29,8 @@ public partial class PrintConfigWindow : Window
         PrintConfigModel initialConfig)
     {
         InitializeComponent();
+        WindowsPlatformHelper.FitWindowToWorkArea(this, 860, 720);
+        WindowsPlatformHelper.ApplyNativeChrome(this);
         _repo = repo;
         _winDriver = winDriver;
         ResultConfig = initialConfig.Clone();

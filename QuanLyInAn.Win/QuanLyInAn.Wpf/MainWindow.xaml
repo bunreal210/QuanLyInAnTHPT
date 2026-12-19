@@ -6,8 +6,8 @@
         mc:Ignorable="d"
         Title="Phần mềm Quản lý In ấn - Trường THPT Bắc Đông Quan"
         Icon="pack://application:,,,/Resources/icon.ico"
-        Height="860" Width="1440"
-        MinHeight="720" MinWidth="1180"
+        Height="830" Width="1380"
+        MinHeight="600" MinWidth="960"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource CanvasBgBrush}"
         FontFamily="Segoe UI"
@@ -65,11 +65,11 @@
             <TabItem Header="🖨️ In ấn &amp; Hàng đợi">
                 <Grid Margin="12,10,12,10">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="330" MinWidth="290" />
+                        <ColumnDefinition Width="320" MinWidth="240" />
                         <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="*" MinWidth="460" />
+                        <ColumnDefinition Width="*" MinWidth="380" />
                         <ColumnDefinition Width="8" />
-                        <ColumnDefinition Width="385" MinWidth="340" />
+                        <ColumnDefinition Width="365" MinWidth="280" />
                     </Grid.ColumnDefinitions>
 
                     <!-- ==================== CỘT TRÁI: 1. HÀNG ĐỢI FILE CẦN IN ==================== -->

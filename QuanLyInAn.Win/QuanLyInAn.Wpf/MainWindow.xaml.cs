@@ -1,6 +1,7 @@
 ﻿using System.Windows;
 using System.Windows.Interop;
 using Microsoft.Win32;
+using QuanLyInAn.Wpf.Helpers;
 using QuanLyInAn.Wpf.ViewModels;
 
 namespace QuanLyInAn.Wpf;
@@ -12,6 +13,8 @@ public partial class MainWindow : Window
     public MainWindow(MainViewModel vm)
     {
         InitializeComponent();
+        WindowsPlatformHelper.FitWindowToWorkArea(this, 1380, 830, autoMaximizeOnCompactScreen: true);
+        WindowsPlatformHelper.ApplyNativeChrome(this);
         _vm = vm;
         DataContext = _vm;
     }
