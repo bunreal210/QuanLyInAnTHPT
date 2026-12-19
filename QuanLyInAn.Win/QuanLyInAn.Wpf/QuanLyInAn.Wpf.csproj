@@ -7,10 +7,19 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>..\..\app\resources\icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>QuanLyInAn</AssemblyName>
     <Product>Quản Lý In Ấn THPT</Product>
-    <Version>3.1.0</Version>
+    <Version>3.1.1</Version>
     <Authors>Phạm Công Vinh</Authors>
+    <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
+    <TieredCompilation>true</TieredCompilation>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
   </PropertyGroup>
 
   <ItemGroup>

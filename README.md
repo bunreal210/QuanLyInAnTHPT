@@ -11,14 +11,14 @@
 
 ---
 
-## 📦 Tải về & Cài đặt (Phiên bản v3.1.0)
+## 📦 Tải về & Cài đặt (Phiên bản v3.1.1)
 
 Tải bản phát hành mới nhất tại **[GitHub Releases](https://github.com/bunreal210/QuanLyInAnTHPT/releases/latest)**:
 
 | Gói cài đặt | Mô tả |
 | :--- | :--- |
-| **`QuanLyInAn_Setup_v3.1.0.exe`** *(Khuyên dùng)* | Trình cài đặt hoàn chỉnh cho Windows 10/11 (x64), tự tạo lối tắt Desktop & Start Menu, tích hợp gỡ cài đặt sạch sẽ, **không cần cài thêm .NET hay Python**. |
-| **`QuanLyInAn_Windows_Portable_v3.1.0.zip`** | Bản Portable giải nén chạy ngay, tiện sao chép vào USB dùng trên nhiều máy. |
+| **`QuanLyInAn_Setup_v3.1.1.exe`** *(Khuyên dùng)* | Trình cài đặt hoàn chỉnh cho **Windows 10 (1809+) & Windows 11 (x64/ARM64)**, tự tạo lối tắt Desktop & Start Menu, gỡ cài đặt sạch sẽ, **không cần cài thêm .NET hay Python**. |
+| **`QuanLyInAn_Windows_Portable_v3.1.1.zip`** | Bản Portable tối ưu ReadyToRun (mở nhanh trên HDD/SSD), giải nén chạy ngay, tiện sao chép vào USB. |
 
 > [!NOTE]
 > Từ phiên bản **v3.0.0+**, ứng dụng chính được viết lại hoàn toàn bằng **C# (.NET 8 + WPF)** (`QuanLyInAn.Win/`) cho tốc độ khởi động tức thì, tương thích sâu với Driver máy photocopy và đồng bộ đa máy bằng sự kiện. Phiên bản **Python (PySide6)** (`app/`) vẫn được duy trì đầy đủ tính năng phân loại giấy mới nhất để đối chiếu và phát triển chéo.

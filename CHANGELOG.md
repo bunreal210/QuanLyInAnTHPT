@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [3.1.1] - 2026-12-19
+
+### Added
+- **Windows 10 & Windows 11 Optimization (`app.manifest` & `WindowsPlatformHelper.cs`):**
+  - Added Per-Monitor V2 DPI awareness (`PerMonitorV2, PerMonitor`) and `longPathAware` (>260-char paths) manifest targeting Windows 10 (1809+) and Windows 11.
+  - Added adaptive native DWM window chrome: forces clean light title bar even under OS Dark Mode on Win 10/11, and applies rounded corners, white caption, slate text, and subtle border on Windows 11 (`Build >= 22000`).
+  - Added automatic `WorkArea`-aware window sizing & centering across `MainWindow`, `PrintConfigWindow`, and `PrinterTestWindow` (auto-maximizing on compact 1366×768 Win 10 / 150%-scaled Win 11 screens so buttons never hide behind the taskbar).
+  - Added single-instance `Mutex` guard (focuses existing window on relaunch) and crash-safe unhandled exception logging to `%LOCALAPPDATA%\QuanLyInAn\app_crash.log`.
+
+### Changed
+- Enabled **ReadyToRun** AOT pre-compilation, **Tiered PGO**, `SatelliteResourceLanguages=en;vi`, and stripped `createdump.exe` & `*.pdb` symbols in `publish.ps1` for faster cold startup on Windows 10 HDDs and smaller release packages.
+- Hardened `installer_csharp.iss` with `MinVersion=10.0.17763`, `ArchitecturesAllowed=x64compatible`, standard-user writable `[Dirs]` permissions, Vietnamese wizard messages, and Start Menu uninstall shortcut.
+
+---
+
 ## [3.1.0] - 2026-12-19
 
 ### Added
