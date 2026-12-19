@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Tuple
 
 from app.db.connection import get_connection, get_machine_name
 from app.db.models import get_setting, invalidate_requesters_cache, set_setting
+from app.services.paper_stats import resolve_job_paper_breakdown
 
 logger = logging.getLogger("print_manager.cloud_sync")
 
@@ -172,14 +173,20 @@ def import_sync_packages(cloud_dir: str = None) -> Tuple[bool, str]:
                             (source_machine, j.get("title"), j.get("created_at"))
                         )
                         existing_job = cur.fetchone()
+                        a3, a4_reg, a4_cov = resolve_job_paper_breakdown(j)
                         if existing_job:
                             cur.execute(
-                                "UPDATE print_jobs SET status = ?, paid_status = ?, paid_at = ?, note = ? WHERE id = ?",
+                                "UPDATE print_jobs SET status = ?, paid_status = ?, paid_at = ?, note = ?, "
+                                "sheets_a3 = CASE WHEN sheets_a3 = 0 AND sheets_a4_regular = 0 AND sheets_a4_cover = 0 THEN ? ELSE sheets_a3 END, "
+                                "sheets_a4_regular = CASE WHEN sheets_a3 = 0 AND sheets_a4_regular = 0 AND sheets_a4_cover = 0 THEN ? ELSE sheets_a4_regular END, "
+                                "sheets_a4_cover = CASE WHEN sheets_a3 = 0 AND sheets_a4_regular = 0 AND sheets_a4_cover = 0 THEN ? ELSE sheets_a4_cover END "
+                                "WHERE id = ?",
                                 (
                                     j.get("status", "printed"),
                                     j.get("paid_status", "unpaid"),
                                     j.get("paid_at"),
                                     j.get("note"),
+                                    a3, a4_reg, a4_cov,
                                     existing_job["id"],
                                 )
                             )
@@ -188,15 +195,17 @@ def import_sync_packages(cloud_dir: str = None) -> Tuple[bool, str]:
                             cur.execute(
                                 "INSERT INTO print_jobs (machine_name, requester_id, payer_id, related_classes, "
                                 "title, file_type, original_file_path, pages, page_range, copies, sheets, "
+                                "sheets_a3, sheets_a4_regular, sheets_a4_cover, "
                                 "printer_name, original_paper, paper, duplex, color, layout_mode, staple, cover_mode, "
                                 "tray, media_type, resolution_dpi, orientation, collate_copies, scale_mode, print_engine, driver_summary, "
                                 "unit_price, amount, amount_override, is_free, override_reason, saved_path, pdf_path, "
                                 "status, error_message, paid_status, paid_at, note, created_at) "
-                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                                 (
                                     source_machine, local_req_id, local_payer_id, j.get("related_classes"),
                                     j.get("title"), j.get("file_type", "pdf"), j.get("original_file_path"),
                                     j.get("pages", 1), j.get("page_range"), j.get("copies", 1), j.get("sheets", 1),
+                                    a3, a4_reg, a4_cov,
                                     j.get("printer_name"), j.get("original_paper", "auto"), j.get("paper", "A4"),
                                     j.get("duplex", 1), j.get("color", 0), j.get("layout_mode", "standard"),
                                     j.get("staple", 0), j.get("cover_mode", 0), j.get("tray", "auto"),

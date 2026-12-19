@@ -503,21 +503,30 @@ public sealed class DeltaSyncService : IDisposable
             "SELECT * FROM print_jobs WHERE sync_uuid = @SyncUuid LIMIT 1;",
             new { dto.SyncUuid }, tx);
 
+        var (a3, a4Reg, a4Cov) = PaperBreakdownHelper.ResolveJobPaperBreakdown(
+            dto.SheetsA3, dto.SheetsA4Regular, dto.SheetsA4Cover,
+            dto.Sheets, dto.Paper, dto.Pages, dto.Copies,
+            dto.Duplex, dto.LayoutMode, dto.CoverMode, dto.CoverDuplex, dto.MediaType);
+
         if (existing == null)
         {
             conn.Execute("""
                 INSERT INTO print_jobs (
                     sync_uuid, created_at, updated_at, updated_by_machine, machine_name,
                     requester_id, related_classes, title, file_type, original_file_path,
-                    pages, page_range, copies, sheets, printer_name, original_paper, paper,
-                    duplex, color, layout_mode, staple, cover_mode, tray, orientation,
+                    pages, page_range, copies, sheets, sheets_a3, sheets_a4_regular, sheets_a4_cover,
+                    printer_name, original_paper, paper,
+                    duplex, color, layout_mode, staple, cover_mode, cover_tray_code, cover_duplex,
+                    tray, media_type, orientation,
                     unit_price, amount, amount_override, is_free, override_reason,
                     saved_path, pdf_path, status, paid_status, paid_at, note
                 ) VALUES (
                     @SyncUuid, @CreatedAt, @UpdatedAtUtc, @UpdatedByMachine, @MachineName,
                     @requesterId, @RelatedClasses, @Title, @FileType, @OriginalFilePath,
-                    @Pages, @PageRange, @Copies, @Sheets, @PrinterName, @OriginalPaper, @Paper,
-                    @Duplex, @Color, @LayoutMode, @Staple, @CoverMode, @Tray, @Orientation,
+                    @Pages, @PageRange, @Copies, @Sheets, @a3, @a4Reg, @a4Cov,
+                    @PrinterName, @OriginalPaper, @Paper,
+                    @Duplex, @Color, @LayoutMode, @Staple, @CoverMode, @CoverTrayCode, @CoverDuplex,
+                    @Tray, @MediaType, @Orientation,
                     @UnitPrice, @Amount, @AmountOverride, @IsFree, @OverrideReason,
                     @SavedPath, @PdfPath, @Status, @PaidStatus, @PaidAt, @Note
                 );
@@ -537,6 +546,9 @@ public sealed class DeltaSyncService : IDisposable
                 dto.PageRange,
                 dto.Copies,
                 dto.Sheets,
+                a3,
+                a4Reg,
+                a4Cov,
                 dto.PrinterName,
                 dto.OriginalPaper,
                 dto.Paper,
@@ -545,7 +557,10 @@ public sealed class DeltaSyncService : IDisposable
                 dto.LayoutMode,
                 dto.Staple,
                 dto.CoverMode,
+                dto.CoverTrayCode,
+                dto.CoverDuplex,
                 dto.Tray,
+                dto.MediaType,
                 dto.Orientation,
                 dto.UnitPrice,
                 dto.Amount,
@@ -569,6 +584,9 @@ public sealed class DeltaSyncService : IDisposable
                 SET updated_at = @UpdatedAtUtc,
                     updated_by_machine = @UpdatedByMachine,
                     requester_id = COALESCE(@requesterId, requester_id),
+                    sheets_a3 = CASE WHEN sheets_a3 = 0 AND sheets_a4_regular = 0 AND sheets_a4_cover = 0 THEN @a3 ELSE sheets_a3 END,
+                    sheets_a4_regular = CASE WHEN sheets_a3 = 0 AND sheets_a4_regular = 0 AND sheets_a4_cover = 0 THEN @a4Reg ELSE sheets_a4_regular END,
+                    sheets_a4_cover = CASE WHEN sheets_a3 = 0 AND sheets_a4_regular = 0 AND sheets_a4_cover = 0 THEN @a4Cov ELSE sheets_a4_cover END,
                     status = @Status,
                     paid_status = @PaidStatus,
                     paid_at = @PaidAt,
@@ -579,6 +597,9 @@ public sealed class DeltaSyncService : IDisposable
                 dto.UpdatedAtUtc,
                 dto.UpdatedByMachine,
                 requesterId,
+                a3,
+                a4Reg,
+                a4Cov,
                 dto.Status,
                 dto.PaidStatus,
                 dto.PaidAt,

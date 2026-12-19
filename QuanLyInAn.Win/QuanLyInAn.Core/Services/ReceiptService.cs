@@ -1,3 +1,4 @@
+using QuanLyInAn.Core.Helpers;
 using QuanLyInAn.Core.Models;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -122,8 +123,22 @@ public sealed class ReceiptService
             _ => "Khác"
         };
 
-        long totalSheets = jobs.Sum(j => j.Sheets);
-        double totalAmount = jobs.Sum(j => j.Amount);
+        long totalA3 = 0;
+        long totalA4Regular = 0;
+        long totalA4Cover = 0;
+        long totalSheets = 0;
+        double totalAmount = 0;
+        var resolvedBreakdowns = new List<(int A3, int A4Reg, int A4Cov)>(jobs.Count);
+        foreach (var j in jobs)
+        {
+            var bd = PaperBreakdownHelper.ResolveJobPaperBreakdown(j);
+            resolvedBreakdowns.Add(bd);
+            totalA3 += bd.SheetsA3;
+            totalA4Regular += bd.SheetsA4Regular;
+            totalA4Cover += bd.SheetsA4Cover;
+            totalSheets += j.Sheets;
+            totalAmount += j.Amount;
+        }
         string amountWords = NumberToVietnameseWords((long)Math.Round(totalAmount));
         string nowStr = DateTime.Now.ToString("'Ngày' dd 'tháng' MM 'năm' yyyy - HH:mm");
 
@@ -175,36 +190,40 @@ public sealed class ReceiptService
                     {
                         table.ColumnsDefinition(columns =>
                         {
-                            columns.ConstantColumn(30);
-                            columns.ConstantColumn(92);
+                            columns.ConstantColumn(26);
+                            columns.ConstantColumn(78);
                             columns.RelativeColumn();
-                            columns.ConstantColumn(40);
-                            columns.ConstantColumn(38);
-                            columns.ConstantColumn(45);
-                            columns.ConstantColumn(75);
+                            columns.ConstantColumn(30);
+                            columns.ConstantColumn(30);
+                            columns.ConstantColumn(36);
+                            columns.ConstantColumn(52);
+                            columns.ConstantColumn(42);
+                            columns.ConstantColumn(42);
+                            columns.ConstantColumn(68);
                         });
 
                         table.Header(header =>
                         {
-                            string[] headers = ["STT", "Thời gian", "Tên tài liệu / Đề thi", "Trang", "Bản", "Số tờ", "Thành tiền"];
+                            string[] headers = ["STT", "Thời gian", "Tên tài liệu / Đề thi", "Tr.", "Bản", "A3", "A4 thường", "A4 bìa", "Tổng tờ", "Thành tiền"];
                             foreach (string h in headers)
                             {
                                 header.Cell().Background("#EBF2FE").Border(0.5f).BorderColor("#93C5FD")
-                                    .Padding(5).Text(h).Bold().FontSize(8.5f).FontColor("#1E3A8A");
+                                    .Padding(4).Text(h).Bold().FontSize(7.8f).FontColor("#1E3A8A");
                             }
                         });
 
                         for (int i = 0; i < jobs.Count; i++)
                         {
                             var job = jobs[i];
+                            var bd = resolvedBreakdowns[i];
                             string bg = i % 2 == 1 ? "#F8FAFC" : "#FFFFFF";
                             string dt = job.CreatedAt.Length >= 16 ? job.CreatedAt[..16] : job.CreatedAt;
 
                             void Cell(string text, bool alignRight = false)
                             {
-                                var cell = table.Cell().Background(bg).Border(0.5f).BorderColor("#E2E8F0").Padding(4);
-                                if (alignRight) cell.AlignRight().Text(text).FontSize(8.2f);
-                                else cell.Text(text).FontSize(8.2f);
+                                var cell = table.Cell().Background(bg).Border(0.5f).BorderColor("#E2E8F0").Padding(3.5f);
+                                if (alignRight) cell.AlignRight().Text(text).FontSize(7.8f);
+                                else cell.Text(text).FontSize(7.8f);
                             }
 
                             Cell((i + 1).ToString());
@@ -212,20 +231,33 @@ public sealed class ReceiptService
                             Cell(job.Title);
                             Cell(job.Pages.ToString(), true);
                             Cell(job.Copies.ToString(), true);
+                            Cell(bd.A3.ToString("N0"), true);
+                            Cell(bd.A4Reg.ToString("N0"), true);
+                            Cell(bd.A4Cov.ToString("N0"), true);
                             Cell(job.Sheets.ToString("N0"), true);
                             Cell($"{job.Amount:N0} đ", true);
                         }
 
                         // Tổng cộng
                         table.Cell().ColumnSpan(5).Background("#EFF6FF").Border(0.5f).BorderColor("#3B82F6")
-                            .Padding(5).Text($"TỔNG CỘNG ({jobs.Count} lượt):").Bold().FontColor("#1E3A8A");
+                            .Padding(4.5f).Text($"TỔNG CỘNG ({jobs.Count} lượt):").Bold().FontSize(8.2f).FontColor("#1E3A8A");
                         table.Cell().Background("#EFF6FF").Border(0.5f).BorderColor("#3B82F6")
-                            .Padding(5).AlignRight().Text($"{totalSheets:N0}").Bold().FontColor("#1E3A8A");
+                            .Padding(4.5f).AlignRight().Text($"{totalA3:N0}").Bold().FontSize(8f).FontColor("#B45309");
                         table.Cell().Background("#EFF6FF").Border(0.5f).BorderColor("#3B82F6")
-                            .Padding(5).AlignRight().Text($"{totalAmount:N0} đ").Bold().FontColor("#B91C1C");
+                            .Padding(4.5f).AlignRight().Text($"{totalA4Regular:N0}").Bold().FontSize(8f).FontColor("#1E3A8A");
+                        table.Cell().Background("#EFF6FF").Border(0.5f).BorderColor("#3B82F6")
+                            .Padding(4.5f).AlignRight().Text($"{totalA4Cover:N0}").Bold().FontSize(8f).FontColor("#7C3AED");
+                        table.Cell().Background("#EFF6FF").Border(0.5f).BorderColor("#3B82F6")
+                            .Padding(4.5f).AlignRight().Text($"{totalSheets:N0}").Bold().FontSize(8f).FontColor("#1E3A8A");
+                        table.Cell().Background("#EFF6FF").Border(0.5f).BorderColor("#3B82F6")
+                            .Padding(4.5f).AlignRight().Text($"{totalAmount:N0} đ").Bold().FontSize(8.2f).FontColor("#B91C1C");
                     });
 
-                    col.Item().PaddingTop(4).Text($"Số tiền viết bằng chữ: {amountWords}").Bold();
+                    col.Item().PaddingTop(4)
+                        .Text($"Chi tiết giấy in: A3: {totalA3:N0} tờ  |  A4 thường: {totalA4Regular:N0} tờ  |  A4 bìa: {totalA4Cover:N0} tờ  |  Tổng cộng: {totalSheets:N0} tờ")
+                        .Bold().FontSize(8.8f).FontColor("#1E3A8A");
+
+                    col.Item().PaddingTop(2).Text($"Số tiền viết bằng chữ: {amountWords}").Bold();
 
                     // Chữ ký 3 bên
                     col.Item().PaddingTop(24).Row(row =>

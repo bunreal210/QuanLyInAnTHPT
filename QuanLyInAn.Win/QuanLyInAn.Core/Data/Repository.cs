@@ -506,6 +506,14 @@ public sealed class Repository
         if (string.IsNullOrWhiteSpace(job.MachineName))
             job.MachineName = DatabaseService.MachineName;
 
+        if (job.SheetsA3 + job.SheetsA4Regular + job.SheetsA4Cover == 0 && job.Sheets > 0)
+        {
+            var (a3, a4Reg, a4Cov) = PaperBreakdownHelper.ResolveJobPaperBreakdown(job);
+            job.SheetsA3 = a3;
+            job.SheetsA4Regular = a4Reg;
+            job.SheetsA4Cover = a4Cov;
+        }
+
         string nowUtc = DateTime.UtcNow.ToString("O");
         job.UpdatedAt = nowUtc;
         job.UpdatedByMachine = DatabaseService.MachineName;
@@ -515,16 +523,20 @@ public sealed class Repository
             INSERT INTO print_jobs (
                 sync_uuid, created_at, updated_at, updated_by_machine, machine_name,
                 requester_id, payer_id, related_classes, title, file_type, original_file_path,
-                pages, page_range, copies, sheets, printer_id, printer_name, original_paper, paper,
-                duplex, color, layout_mode, staple, cover_mode, tray, media_type, resolution_dpi,
+                pages, page_range, copies, sheets, sheets_a3, sheets_a4_regular, sheets_a4_cover,
+                printer_id, printer_name, original_paper, paper,
+                duplex, color, layout_mode, staple, cover_mode, cover_tray_code, cover_duplex,
+                tray, media_type, resolution_dpi,
                 orientation, collate_copies, scale_mode, print_engine, driver_summary,
                 unit_price, amount, amount_override, is_free, override_reason,
                 saved_path, pdf_path, status, error_message, paid_status, paid_at, note
             ) VALUES (
                 @SyncUuid, @CreatedAt, @UpdatedAt, @UpdatedByMachine, @MachineName,
                 @RequesterId, @PayerId, @RelatedClasses, @Title, @FileType, @OriginalFilePath,
-                @Pages, @PageRange, @Copies, @Sheets, @PrinterId, @PrinterName, @OriginalPaper, @Paper,
-                @Duplex, @Color, @LayoutMode, @Staple, @CoverMode, @Tray, @MediaType, @ResolutionDpi,
+                @Pages, @PageRange, @Copies, @Sheets, @SheetsA3, @SheetsA4Regular, @SheetsA4Cover,
+                @PrinterId, @PrinterName, @OriginalPaper, @Paper,
+                @Duplex, @Color, @LayoutMode, @Staple, @CoverMode, @CoverTrayCode, @CoverDuplex,
+                @Tray, @MediaType, @ResolutionDpi,
                 @Orientation, @CollateCopies, @ScaleMode, @PrintEngine, @DriverSummary,
                 @UnitPrice, @Amount, @AmountOverride, @IsFree, @OverrideReason,
                 @SavedPath, @PdfPath, @Status, @ErrorMessage, @PaidStatus, @PaidAt, @Note
@@ -586,6 +598,16 @@ public sealed class Repository
         parameters.Add("limit", limit);
 
         var rows = conn.Query<PrintJob>(sql, parameters).ToList();
+        foreach (var j in rows)
+        {
+            if (j.SheetsA3 + j.SheetsA4Regular + j.SheetsA4Cover == 0 && j.Sheets > 0)
+            {
+                var (a3, a4Reg, a4Cov) = PaperBreakdownHelper.ResolveJobPaperBreakdown(j);
+                j.SheetsA3 = a3;
+                j.SheetsA4Regular = a4Reg;
+                j.SheetsA4Cover = a4Cov;
+            }
+        }
         if (!string.IsNullOrWhiteSpace(search))
         {
             string clean = TextHelper.RemoveAccents(search);
@@ -593,9 +615,64 @@ public sealed class Repository
                 TextHelper.RemoveAccents(j.Title).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
                 TextHelper.RemoveAccents(j.RequesterName).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
                 TextHelper.RemoveAccents(j.PrinterName).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
-                TextHelper.RemoveAccents(j.RelatedClasses).Contains(clean, StringComparison.OrdinalIgnoreCase)).ToList();
+                TextHelper.RemoveAccents(j.RelatedClasses).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
+                TextHelper.RemoveAccents(j.Paper).Contains(clean, StringComparison.OrdinalIgnoreCase)).ToList();
         }
         return rows;
+    }
+
+    public HistoryPaperSummary GetPrintJobsSummary(string? search = null, string? paidFilter = null, string? machineFilter = null, string? timeFilter = null)
+    {
+        using var conn = _db.CreateConnection();
+        var sql = """
+            SELECT j.*, r.name AS RequesterName, r.type AS RequesterType
+            FROM print_jobs j
+            LEFT JOIN requesters r ON j.requester_id = r.id
+            WHERE j.status NOT IN ('cancelled', 'error')
+            """;
+
+        if (timeFilter == "today")
+            sql += " AND date(j.created_at) = date('now', 'localtime')";
+        else if (timeFilter == "week")
+            sql += " AND j.created_at >= date('now', '-7 days', 'localtime')";
+        else if (timeFilter == "month")
+            sql += " AND j.created_at >= date('now', 'start of month', 'localtime')";
+
+        var parameters = new DynamicParameters();
+        if (!string.IsNullOrWhiteSpace(paidFilter) && paidFilter != "all")
+        {
+            sql += " AND j.paid_status = @paidFilter";
+            parameters.Add("paidFilter", paidFilter);
+        }
+        if (!string.IsNullOrWhiteSpace(machineFilter) && machineFilter != "all")
+        {
+            sql += " AND j.machine_name = @machineFilter";
+            parameters.Add("machineFilter", machineFilter);
+        }
+
+        var rows = conn.Query<PrintJob>(sql, parameters).ToList();
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string clean = TextHelper.RemoveAccents(search);
+            rows = rows.Where(j =>
+                TextHelper.RemoveAccents(j.Title).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
+                TextHelper.RemoveAccents(j.RequesterName).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
+                TextHelper.RemoveAccents(j.PrinterName).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
+                TextHelper.RemoveAccents(j.RelatedClasses).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
+                TextHelper.RemoveAccents(j.Paper).Contains(clean, StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+
+        var summary = new HistoryPaperSummary { ValidJobs = rows.Count };
+        foreach (var j in rows)
+        {
+            var (a3, a4Reg, a4Cov) = PaperBreakdownHelper.ResolveJobPaperBreakdown(j);
+            summary.TotalSheetsA3 += a3;
+            summary.TotalSheetsA4Regular += a4Reg;
+            summary.TotalSheetsA4Cover += a4Cov;
+            summary.TotalSheets += j.Sheets;
+            summary.TotalAmount += j.Amount;
+        }
+        return summary;
     }
 
     public List<string> GetDistinctMachines()
@@ -753,6 +830,10 @@ public sealed class Repository
                 PageRange = job.PageRange,
                 Copies = job.Copies,
                 Sheets = job.Sheets,
+                SheetsA3 = job.SheetsA3,
+                SheetsA4Regular = job.SheetsA4Regular,
+                SheetsA4Cover = job.SheetsA4Cover,
+                MediaType = job.MediaType,
                 PrinterName = job.PrinterName,
                 OriginalPaper = job.OriginalPaper,
                 Paper = job.Paper,
@@ -761,6 +842,8 @@ public sealed class Repository
                 LayoutMode = job.LayoutMode,
                 Staple = job.Staple,
                 CoverMode = job.CoverMode,
+                CoverTrayCode = job.CoverTrayCode,
+                CoverDuplex = job.CoverDuplex,
                 Tray = job.Tray,
                 Orientation = job.Orientation,
                 UnitPrice = job.UnitPrice,

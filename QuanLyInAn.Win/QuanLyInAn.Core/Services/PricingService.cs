@@ -21,7 +21,10 @@ public sealed class PricingService
         int duplex = 1,
         int color = 0,
         bool isBooklet = false,
-        int nup = 1)
+        int nup = 1,
+        int coverMode = 0,
+        int coverDuplex = 0,
+        string? mediaType = null)
     {
         if (pagesCount <= 0) pagesCount = 1;
         if (copies <= 0) copies = 1;
@@ -29,59 +32,36 @@ public sealed class PricingService
         string normPaper = TextHelper.NormalizePaperName(paper);
         string unitType = _repo.GetSetting("pricing_unit", "sheet");
 
-        int sheetsPerCopy;
-        int sidesPerCopy;
-        int duplexForPrice;
+        var bd = PaperBreakdownHelper.CalculateBreakdown(
+            pagesCount: pagesCount,
+            copies: copies,
+            paper: normPaper,
+            duplex: duplex,
+            isBooklet: isBooklet,
+            nup: nup,
+            coverMode: coverMode,
+            coverDuplex: coverDuplex,
+            mediaType: mediaType);
 
-        if (isBooklet || duplex == 3)
-        {
-            sheetsPerCopy = (int)Math.Ceiling(pagesCount / 4.0);
-            sidesPerCopy = (int)Math.Ceiling(pagesCount / 2.0);
-            duplexForPrice = 1;
-        }
-        else if (nup == 2)
-        {
-            sidesPerCopy = (int)Math.Ceiling(pagesCount / 2.0);
-            if (duplex is 1 or 2)
-            {
-                sheetsPerCopy = (int)Math.Ceiling(pagesCount / 4.0);
-                duplexForPrice = 1;
-            }
-            else
-            {
-                sheetsPerCopy = (int)Math.Ceiling(pagesCount / 2.0);
-                duplexForPrice = 0;
-            }
-        }
-        else if (duplex is 1 or 2)
-        {
-            sheetsPerCopy = (int)Math.Ceiling(pagesCount / 2.0);
-            sidesPerCopy = pagesCount;
-            duplexForPrice = 1;
-        }
-        else
-        {
-            sheetsPerCopy = pagesCount;
-            sidesPerCopy = pagesCount;
-            duplexForPrice = 0;
-        }
+        int duplexForPrice = (isBooklet || duplex == 3 || duplex is 1 or 2) ? 1 : 0;
 
-        int totalSheets = sheetsPerCopy * copies;
-        int totalSides = sidesPerCopy * copies;
         int totalPages = pagesCount * copies;
-
         double unitPrice = _repo.GetUnitPrice(printerId, normPaper, color, duplexForPrice, unitType);
-        double amount = unitType == "page" ? totalSides * unitPrice : totalSheets * unitPrice;
+        double amount = unitType == "page" ? bd.TotalSides * unitPrice : bd.TotalSheets * unitPrice;
 
         return new CostCalculationResult
         {
             PagesPerCopy = pagesCount,
             Copies = copies,
-            SheetsPerCopy = sheetsPerCopy,
-            SidesPerCopy = sidesPerCopy,
-            TotalSheets = totalSheets,
-            TotalSides = totalSides,
+            SheetsPerCopy = bd.SheetsPerCopy,
+            SidesPerCopy = bd.SidesPerCopy,
+            TotalSheets = bd.TotalSheets,
+            TotalSides = bd.TotalSides,
             TotalPages = totalPages,
+            SheetsA3 = bd.SheetsA3,
+            SheetsA4Regular = bd.SheetsA4Regular,
+            SheetsA4Cover = bd.SheetsA4Cover,
+            SheetsOther = bd.SheetsOther,
             UnitPrice = unitPrice,
             Amount = amount,
             UnitType = unitType,

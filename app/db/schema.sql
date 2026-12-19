@@ -90,6 +90,9 @@ CREATE TABLE IF NOT EXISTS print_jobs (
     page_range TEXT, -- vd: '1-3, 5, 8-10'
     copies INTEGER NOT NULL DEFAULT 1,
     sheets INTEGER NOT NULL DEFAULT 1, -- Tong so to giay thuc te su dung
+    sheets_a3 INTEGER NOT NULL DEFAULT 0, -- So to giay A3
+    sheets_a4_regular INTEGER NOT NULL DEFAULT 0, -- So to giay A4 thuong
+    sheets_a4_cover INTEGER NOT NULL DEFAULT 0, -- So to giay A4 bia
     printer_id INTEGER,
     printer_name TEXT, -- Luu ten thuc te luc in phong khi sua danh muc
     original_paper TEXT DEFAULT 'auto',

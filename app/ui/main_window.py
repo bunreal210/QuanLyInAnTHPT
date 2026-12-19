@@ -37,6 +37,7 @@ from app.services.win_driver import (
 from app.ui.print_config_dialog import PrintConfigDialog
 from app.services.storage import organize_and_save_files, get_storage_base_dir
 from app.services.pricing import calculate_print_cost
+from app.services.paper_stats import format_sheet_breakdown_short, resolve_job_paper_breakdown
 from app.services.excel_sync import export_full_excel, append_job_to_excel, append_job_to_excel_async
 from app.services.reports import (
     get_dashboard_summary, get_report_by_requesters, mark_jobs_as_paid,
@@ -393,6 +394,9 @@ class BatchPrintWorker(QThread):
         success_count = 0
         failed_count = 0
         total_sheets = 0
+        total_sheets_a3 = 0
+        total_sheets_a4_reg = 0
+        total_sheets_a4_cov = 0
         total_amount = 0.0
 
         for seq, (queue_idx, item) in enumerate(self.items_with_indices):
@@ -421,6 +425,9 @@ class BatchPrintWorker(QThread):
                 tray_code = item_cfg.get('tray_code', self.job_configs.get('tray_code', 0))
                 cover_tray_code = item_cfg.get('cover_tray_code', self.job_configs.get('cover_tray_code', 0))
                 media_type = item_cfg.get('media_type', self.job_configs.get('media_type', 0))
+                media_type_label = item_cfg.get('media_type_text', self.job_configs.get('media_type_text', ''))
+                if not media_type_label and isinstance(media_type, str):
+                    media_type_label = media_type
                 resolution_dpi = item_cfg.get('resolution_dpi', self.job_configs.get('resolution_dpi', 0))
                 orientation = item_cfg.get('orientation', self.job_configs.get('orientation', 'auto'))
                 scale_mode = item_cfg.get('scale_mode', self.job_configs.get('scale_mode', 'fit'))
@@ -467,7 +474,8 @@ class BatchPrintWorker(QThread):
                     color=color,
                     is_booklet=is_booklet,
                     nup=2 if is_2up else 1,
-                    cover_mode=cover_val
+                    cover_mode=cover_val,
+                    media_type=media_type_label
                 )
 
                 is_free = 1 if self.job_configs.get('is_free') else 0
@@ -492,6 +500,9 @@ class BatchPrintWorker(QThread):
                     "page_range": "",
                     "copies": copies,
                     "sheets": cost_info['total_sheets'],
+                    "sheets_a3": cost_info['sheets_a3'],
+                    "sheets_a4_regular": cost_info['sheets_a4_regular'],
+                    "sheets_a4_cover": cost_info['sheets_a4_cover'],
                     "printer_id": printer_id,
                     "printer_name": printer_name,
                     "paper": normalize_paper_name(paper),
@@ -512,7 +523,7 @@ class BatchPrintWorker(QThread):
                     "staple": staple_val,
                     "cover_mode": cover_val,
                     "tray": str(tray_val),
-                    "media_type": str(media_type or ''),
+                    "media_type": str(media_type_label or media_type or ''),
                     "resolution_dpi": int(resolution_dpi or 0),
                     "orientation": orientation,
                     "collate_copies": 1 if collate else 0,
@@ -552,6 +563,9 @@ class BatchPrintWorker(QThread):
                     update_print_job_status(job_id, "printed")
                     success_count += 1
                     total_sheets += cost_info['total_sheets']
+                    total_sheets_a3 += cost_info['sheets_a3']
+                    total_sheets_a4_reg += cost_info['sheets_a4_regular']
+                    total_sheets_a4_cov += cost_info['sheets_a4_cover']
                     total_amount += final_amount
                     self.item_status_signal.emit(queue_idx, "✔️ Đã in", "#16a34a")
                 elif res.get("cancelled"):
@@ -579,6 +593,9 @@ class BatchPrintWorker(QThread):
             "success": success_count,
             "failed": failed_count,
             "total_sheets": total_sheets,
+            "total_sheets_a3": total_sheets_a3,
+            "total_sheets_a4_regular": total_sheets_a4_reg,
+            "total_sheets_a4_cover": total_sheets_a4_cov,
             "total_amount": total_amount
         })
 
@@ -1067,10 +1084,10 @@ class MainWindow(QMainWindow):
         tray_cov_box.addWidget(self.cb_tray, 1)
 
         self.cb_cover = QComboBox()
-        self.cb_cover.addItem("❌ Không tách bìa riêng", 0)
-        self.cb_cover.addItem("🎨 Bìa trước từ Khay 2", 1)
-        self.cb_cover.addItem("🎨 Bìa trước & sau từ Khay 2", 2)
-        self.cb_cover.addItem("📄 Toàn bộ từ Khay 2", 3)
+        self.cb_cover.addItem("❌ Không in bìa (Giấy thường)", 0)
+        self.cb_cover.addItem("🎨 Bìa trước (Khay 2 - A4 bìa) + Ruột thường", 1)
+        self.cb_cover.addItem("🎨 Bìa trước & sau (Khay 2 - A4 bìa) + Ruột thường", 2)
+        self.cb_cover.addItem("📄 Toàn bộ là giấy bìa (Khay 2 - A4 bìa)", 3)
         self.cb_cover.currentIndexChanged.connect(self.on_config_changed)
         tray_cov_box.addWidget(self.cb_cover, 1)
         print_grid.addLayout(tray_cov_box, 5, 1)
@@ -1308,20 +1325,34 @@ class MainWindow(QMainWindow):
 
         layout.addLayout(filter_box)
 
+        # Thanh tổng kết số tờ theo loại giấy theo bộ lọc hiện tại
+        self.lbl_history_summary = QLabel(
+            "📊 Tổng hợp theo bộ lọc (0 lượt hợp lệ): Tổng 0 tờ  |  📄 A3: 0 tờ  |  📃 A4 thường: 0 tờ  |  🎨 A4 bìa: 0 tờ  |  💰 0 đ"
+        )
+        self.lbl_history_summary.setStyleSheet(
+            "background-color: #f0f9ff; color: #0c4a6e; font-size: 9.5pt; font-weight: bold; "
+            "padding: 8px 12px; border-radius: 6px; border: 1px solid #bae6fd;"
+        )
+        self.lbl_history_summary.setWordWrap(True)
+        layout.addWidget(self.lbl_history_summary)
+
         # Bảng dữ liệu
         self.table_history = QTableWidget()
         self.table_history.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table_history.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table_history.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table_history.setColumnCount(12)
+        self.table_history.setColumnCount(15)
         self.table_history.setMinimumHeight(260)
         self.table_history.verticalHeader().setDefaultSectionSize(32)
         self.table_history.setAlternatingRowColors(True)
         self.table_history.setHorizontalHeaderLabels([
             "Mã", "Ngày giờ", "Máy tính", "Người in", "Lớp", "Tên tài liệu",
-            "Trang", "Bản", "Tờ", "Thành tiền", "Trạng thái", "Thanh toán"
+            "Trang", "Bản", "Tờ A3", "Tờ A4 thường", "Tờ A4 bìa", "Tổng tờ",
+            "Thành tiền", "Trạng thái", "Thanh toán"
         ])
         self.table_history.horizontalHeader().setSectionResizeMode(5, QHeaderView.Stretch)
+        for col_i in (0, 6, 7, 8, 9, 10, 11):
+            self.table_history.horizontalHeader().setSectionResizeMode(col_i, QHeaderView.ResizeToContents)
         layout.addWidget(self.table_history)
 
         # Nút thao tác dưới lịch sử
@@ -1348,12 +1379,13 @@ class MainWindow(QMainWindow):
 
         # Dashboard thống kê nhanh
         dash_box = QHBoxLayout()
-        self.lbl_dash_today = QLabel("Hôm nay: 0 lượt | 0 tờ | 0 đ")
-        self.lbl_dash_today.setStyleSheet("background-color: #ecfdf5; color: #065f46; font-size: 11pt; font-weight: bold; padding: 12px; border-radius: 6px; border: 1px solid #a7f3d0;")
+        self.lbl_dash_today = QLabel("Hôm nay: 0 lượt | 0 tờ (A3: 0 • A4 thường: 0 • A4 bìa: 0) | 0 đ")
+        self.lbl_dash_today.setStyleSheet("background-color: #ecfdf5; color: #065f46; font-size: 10.5pt; font-weight: bold; padding: 12px; border-radius: 6px; border: 1px solid #a7f3d0;")
+        self.lbl_dash_today.setWordWrap(True)
         self.lbl_dash_debt = QLabel("Tổng nợ chưa thu: 0 đ")
-        self.lbl_dash_debt.setStyleSheet("background-color: #fef2f2; color: #991b1b; font-size: 11pt; font-weight: bold; padding: 12px; border-radius: 6px; border: 1px solid #fecaca;")
-        dash_box.addWidget(self.lbl_dash_today)
-        dash_box.addWidget(self.lbl_dash_debt)
+        self.lbl_dash_debt.setStyleSheet("background-color: #fef2f2; color: #991b1b; font-size: 10.5pt; font-weight: bold; padding: 12px; border-radius: 6px; border: 1px solid #fecaca;")
+        dash_box.addWidget(self.lbl_dash_today, 2)
+        dash_box.addWidget(self.lbl_dash_debt, 1)
         layout.addLayout(dash_box)
 
         # Bộ lọc báo cáo
@@ -1378,20 +1410,33 @@ class MainWindow(QMainWindow):
         filter_layout.addStretch()
         layout.addLayout(filter_layout)
 
+        # Thanh tổng kết giấy in của kỳ báo cáo hiện tại
+        self.lbl_report_paper_summary = QLabel(
+            "📊 Tổng hợp kỳ báo cáo (0 lượt): Tổng 0 tờ  |  📄 A3: 0 tờ  |  📃 A4 thường: 0 tờ  |  🎨 A4 bìa: 0 tờ  |  💰 0 đ"
+        )
+        self.lbl_report_paper_summary.setStyleSheet(
+            "background-color: #eff6ff; color: #1e3a8a; font-size: 9.5pt; font-weight: bold; "
+            "padding: 8px 12px; border-radius: 6px; border: 1px solid #bfdbfe;"
+        )
+        self.lbl_report_paper_summary.setWordWrap(True)
+        layout.addWidget(self.lbl_report_paper_summary)
+
         # Bảng tổng hợp theo giáo viên & lớp
         self.table_report = QTableWidget()
         self.table_report.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table_report.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table_report.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table_report.setColumnCount(8)
+        self.table_report.setColumnCount(11)
         self.table_report.setMinimumHeight(260)
         self.table_report.verticalHeader().setDefaultSectionSize(32)
         self.table_report.setAlternatingRowColors(True)
         self.table_report.setHorizontalHeaderLabels([
             "Mã", "Họ và tên / Lớp", "Loại", "Tổ / Khối", "Số lượt in",
-            "Tổng số tờ", "Tổng tiền", "Còn nợ (đ)"
+            "Tờ A3", "Tờ A4 thường", "Tờ A4 bìa", "Tổng số tờ", "Tổng tiền", "Còn nợ (đ)"
         ])
         self.table_report.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
+        for col_i in (0, 4, 5, 6, 7, 8):
+            self.table_report.horizontalHeader().setSectionResizeMode(col_i, QHeaderView.ResizeToContents)
         layout.addWidget(self.table_report)
 
         # Nút thu tiền & In phiếu thu
@@ -2429,6 +2474,7 @@ class MainWindow(QMainWindow):
             "tray_code": tray_code,
             "cover_tray_code": self.current_cover_tray_code,
             "media_type": int(self.cb_media_type.currentData() or 0) if hasattr(self, 'cb_media_type') else 0,
+            "media_type_text": self.cb_media_type.currentText() if hasattr(self, 'cb_media_type') else "",
             "resolution_dpi": int(self.cb_dpi.currentData() or 0) if hasattr(self, 'cb_dpi') else 0,
             "orientation": self.cb_orientation.currentData() if hasattr(self, 'cb_orientation') else "auto",
             "print_engine": self.current_print_engine or get_setting("print_engine", "gdi"),
@@ -3017,6 +3063,7 @@ class MainWindow(QMainWindow):
         is_booklet = (duplex == 3 or layout_mode == "booklet")
         is_2up = (layout_mode == "2up")
 
+        media_type_text = self.cb_media_type.currentText() if hasattr(self, 'cb_media_type') else ""
         cost_info = calculate_print_cost(
             pages_count=actual_pages,
             copies=copies,
@@ -3026,12 +3073,16 @@ class MainWindow(QMainWindow):
             color=color,
             is_booklet=is_booklet,
             nup=2 if is_2up else 1,
-            cover_mode=cover_mode
+            cover_mode=cover_mode,
+            media_type=media_type_text
         )
 
         unit_lbl = "tờ" if cost_info['unit_type'] == "sheet" else "mặt"
         self.lbl_unit_price.setText(f"{cost_info['unit_price']:,.0f} đ / {unit_lbl}")
-        self.lbl_sheets_calc.setText(f"{cost_info['total_sheets']:,} tờ ({actual_pages} trang x {copies} bản)")
+        bd_text = format_sheet_breakdown_short(
+            cost_info['sheets_a3'], cost_info['sheets_a4_regular'], cost_info['sheets_a4_cover'], cost_info['total_sheets']
+        )
+        self.lbl_sheets_calc.setText(f"{cost_info['total_sheets']:,} tờ [{bd_text}] ({actual_pages} trang x {copies} bản)")
 
         if self.chk_free.isChecked():
             self.lbl_calc_amount.setText("0 đ (Miễn phí)")
@@ -3216,6 +3267,7 @@ class MainWindow(QMainWindow):
             duplex_for_printer = duplex_val
 
         # 4. Tinh toan chi phi
+        media_type_text = self.cb_media_type.currentText() if hasattr(self, 'cb_media_type') else ""
         cost_info = calculate_print_cost(
             pages_count=len(selected_pages),
             copies=copies,
@@ -3225,7 +3277,8 @@ class MainWindow(QMainWindow):
             color=color,
             is_booklet=is_booklet,
             nup=2 if is_2up else 1,
-            cover_mode=cover_val
+            cover_mode=cover_val,
+            media_type=media_type_text
         )
 
         final_amount = cost_info['amount']
@@ -3239,7 +3292,10 @@ class MainWindow(QMainWindow):
             amount_override = float(self.sp_override_amount.value())
             final_amount = amount_override
 
-        self.lbl_sheets_calc.setText(f"{cost_info['total_sheets']:,} tờ ({len(selected_pages)} trang x {copies} bản)")
+        bd_text = format_sheet_breakdown_short(
+            cost_info['sheets_a3'], cost_info['sheets_a4_regular'], cost_info['sheets_a4_cover'], cost_info['total_sheets']
+        )
+        self.lbl_sheets_calc.setText(f"{cost_info['total_sheets']:,} tờ [{bd_text}] ({len(selected_pages)} trang x {copies} bản)")
         self.lbl_calc_amount.setText(f"{final_amount:,.0f} đ")
 
         # 5. Luu ban sao co to chuc
@@ -3265,6 +3321,9 @@ class MainWindow(QMainWindow):
             "page_range": range_str if range_str else "Toàn bộ",
             "copies": copies,
             "sheets": cost_info['total_sheets'],
+            "sheets_a3": cost_info['sheets_a3'],
+            "sheets_a4_regular": cost_info['sheets_a4_regular'],
+            "sheets_a4_cover": cost_info['sheets_a4_cover'],
             "printer_id": printer_id,
             "printer_name": printer_name,
             "paper": paper,
@@ -3302,7 +3361,9 @@ class MainWindow(QMainWindow):
             append_job_to_excel_async(job_id)
             QMessageBox.information(
                 self, "Thành công",
-                f"Đã ghi sổ thủ công lượt in #{job_id} thành công!\nSố tờ: {cost_info['total_sheets']} | Thành tiền: {final_amount:,.0f} đ"
+                f"Đã ghi sổ thủ công lượt in #{job_id} thành công!\n"
+                f"Số tờ: {cost_info['total_sheets']:,} tờ ({bd_text})\n"
+                f"Thành tiền: {final_amount:,.0f} đ"
             )
             self.mark_history_and_reports_dirty()
             return
@@ -3389,6 +3450,9 @@ class MainWindow(QMainWindow):
         is_free = self.chk_free.isChecked()
 
         est_sheets = 0
+        est_a3 = 0
+        est_a4_reg = 0
+        est_a4_cov = 0
         est_amount = 0.0
         for _, item in valid_items:
             ic = item.get('config', {})
@@ -3396,6 +3460,7 @@ class MainWindow(QMainWindow):
             l_mode = ic.get('layout_mode', cfg['layout_mode'])
             is_bk = (d_val == 3 or l_mode == 'booklet')
             is_2u = (l_mode == '2up')
+            m_txt = ic.get('media_type_text', cfg.get('media_type_text', ''))
             c = calculate_print_cost(
                 pages_count=item.get('pages', 1),
                 copies=ic.get('copies', cfg['copies']),
@@ -3405,9 +3470,13 @@ class MainWindow(QMainWindow):
                 color=ic.get('color', cfg['color']),
                 is_booklet=is_bk,
                 nup=2 if is_2u else 1,
-                cover_mode=ic.get('cover_mode', cfg['cover_mode'])
+                cover_mode=ic.get('cover_mode', cfg['cover_mode']),
+                media_type=m_txt
             )
             est_sheets += c['total_sheets']
+            est_a3 += c['sheets_a3']
+            est_a4_reg += c['sheets_a4_regular']
+            est_a4_cov += c['sheets_a4_cover']
             if not is_free:
                 est_amount += c['amount']
 
@@ -3418,7 +3487,8 @@ class MainWindow(QMainWindow):
             f"- Máy in: {printer_name}\n"
             f"- Động cơ: {cfg['print_engine'].upper()}\n"
             f"- Số bản in mặc định: {cfg['copies']}\n"
-            f"- Ước tính tổng số tờ: {est_sheets:,} tờ\n"
+            f"- Ước tính tổng số tờ: {est_sheets:,} tờ "
+            f"(A3: {est_a3:,} • A4 thường: {est_a4_reg:,} • A4 bìa: {est_a4_cov:,})\n"
             f"- Ước tính thành tiền: {est_amount:,.0f} đ\n\n"
             f"Hệ thống sẽ gửi lệnh in tự động lần lượt từng file.",
             QMessageBox.Yes | QMessageBox.No
@@ -3463,6 +3533,7 @@ class MainWindow(QMainWindow):
             "tray_code": cfg["tray_code"],
             "cover_tray_code": cfg["cover_tray_code"],
             "media_type": cfg["media_type"],
+            "media_type_text": cfg.get("media_type_text", ""),
             "resolution_dpi": cfg["resolution_dpi"],
             "orientation": cfg["orientation"],
             "scale_mode": cfg["scale_mode"],
@@ -3507,6 +3578,9 @@ class MainWindow(QMainWindow):
             f"- Thành công: {summary['success']} file\n"
             f"- Thất bại: {summary['failed']} file\n"
             f"- Tổng số tờ giấy đã in: {summary['total_sheets']:,} tờ\n"
+            f"  • A3: {summary.get('total_sheets_a3', 0):,} tờ\n"
+            f"  • A4 thường: {summary.get('total_sheets_a4_regular', 0):,} tờ\n"
+            f"  • A4 bìa: {summary.get('total_sheets_a4_cover', 0):,} tờ\n"
             f"- Tổng số tiền: {summary['total_amount']:,.0f} đ\n\n"
             f"Toàn bộ bản ghi đã được ghi sổ CSDL và đồng bộ Excel."
         )
@@ -3613,27 +3687,51 @@ class MainWindow(QMainWindow):
             kw = self.txt_history_search.text().strip()
             time_filter = self.cb_history_filter.currentText()
 
-            query = """
-                SELECT j.id, j.created_at, j.machine_name, r.name, j.related_classes,
-                       j.title, j.pages, j.copies, j.sheets, j.amount, j.status, j.paid_status,
-                       j.saved_path
-                FROM print_jobs j
-                LEFT JOIN requesters r ON j.requester_id = r.id
-                WHERE 1=1
-            """
+            where_sql = " WHERE 1=1"
             params = []
             if time_filter == "Hôm nay":
-                query += " AND date(j.created_at) = date('now', 'localtime')"
+                where_sql += " AND date(j.created_at) = date('now', 'localtime')"
             elif time_filter == "7 ngày gần nhất":
-                query += " AND j.created_at >= date('now', '-7 days', 'localtime')"
+                where_sql += " AND j.created_at >= date('now', '-7 days', 'localtime')"
             elif time_filter == "Tháng này":
-                query += " AND j.created_at >= date('now', 'start of month', 'localtime')"
+                where_sql += " AND j.created_at >= date('now', 'start of month', 'localtime')"
 
             if kw:
-                query += " AND (j.title LIKE ? OR r.name LIKE ? OR j.printer_name LIKE ?)"
-                params.extend([f"%{kw}%", f"%{kw}%", f"%{kw}%"])
+                where_sql += " AND (j.title LIKE ? OR r.name LIKE ? OR j.printer_name LIKE ? OR j.paper LIKE ?)"
+                params.extend([f"%{kw}%", f"%{kw}%", f"%{kw}%", f"%{kw}%"])
 
-            query += " ORDER BY j.id DESC LIMIT 200"
+            # Tổng hợp chính xác trên toàn bộ bản ghi hợp lệ khớp bộ lọc (không bị giới hạn 200 dòng)
+            sum_query = f"""
+                SELECT COUNT(*),
+                       COALESCE(SUM(j.sheets_a3), 0),
+                       COALESCE(SUM(j.sheets_a4_regular), 0),
+                       COALESCE(SUM(j.sheets_a4_cover), 0),
+                       COALESCE(SUM(j.sheets), 0),
+                       COALESCE(SUM(j.amount), 0)
+                FROM print_jobs j
+                LEFT JOIN requesters r ON j.requester_id = r.id
+                {where_sql} AND j.status NOT IN ('cancelled', 'error')
+            """
+            cur.execute(sum_query, params)
+            srow = cur.fetchone()
+            if hasattr(self, 'lbl_history_summary'):
+                self.lbl_history_summary.setText(
+                    f"📊 Tổng hợp theo bộ lọc ({srow[0]:,} lượt hợp lệ): Tổng {srow[4]:,} tờ  |  "
+                    f"📄 A3: {srow[1]:,} tờ  |  📃 A4 thường: {srow[2]:,} tờ  |  "
+                    f"🎨 A4 bìa: {srow[3]:,} tờ  |  💰 {srow[5]:,.0f} đ"
+                )
+
+            query = f"""
+                SELECT j.id, j.created_at, j.machine_name, r.name, j.related_classes,
+                       j.title, j.pages, j.copies,
+                       j.sheets_a3, j.sheets_a4_regular, j.sheets_a4_cover, j.sheets,
+                       j.amount, j.status, j.paid_status, j.saved_path,
+                       j.paper, j.duplex, j.layout_mode, j.cover_mode, j.media_type
+                FROM print_jobs j
+                LEFT JOIN requesters r ON j.requester_id = r.id
+                {where_sql}
+                ORDER BY j.id DESC LIMIT 200
+            """
             cur.execute(query, params)
             rows = cur.fetchall()
 
@@ -3642,8 +3740,22 @@ class MainWindow(QMainWindow):
             self.table_history.setRowCount(len(rows))
             status_vn = {"printed": "Đã gửi in", "pending": "Chờ", "error": "Lỗi", "cancelled": "Đã hủy"}
             paid_vn = {"unpaid": "Chưa thu", "paid": "Đã thu"}
+            bold_font = QFont("Segoe UI", 9, QFont.Bold)
 
             for row_idx, r in enumerate(rows):
+                a3_v, a4_reg_v, a4_cov_v = resolve_job_paper_breakdown({
+                    "sheets_a3": r[8],
+                    "sheets_a4_regular": r[9],
+                    "sheets_a4_cover": r[10],
+                    "sheets": r[11],
+                    "paper": r[16],
+                    "duplex": r[17],
+                    "pages": r[6],
+                    "copies": r[7],
+                    "layout_mode": r[18],
+                    "cover_mode": r[19],
+                    "media_type": r[20],
+                })
                 self.table_history.setItem(row_idx, 0, QTableWidgetItem(str(r[0])))
                 self.table_history.setItem(row_idx, 1, QTableWidgetItem(str(r[1])))
                 self.table_history.setItem(row_idx, 2, QTableWidgetItem(str(r[2] or "")))
@@ -3652,14 +3764,37 @@ class MainWindow(QMainWindow):
                 self.table_history.setItem(row_idx, 5, QTableWidgetItem(str(r[5])))
                 self.table_history.setItem(row_idx, 6, QTableWidgetItem(str(r[6])))
                 self.table_history.setItem(row_idx, 7, QTableWidgetItem(str(r[7])))
-                self.table_history.setItem(row_idx, 8, QTableWidgetItem(str(r[8])))
-                self.table_history.setItem(row_idx, 9, QTableWidgetItem(f"{r[9]:,.0f} đ"))
-                self.table_history.setItem(row_idx, 10, QTableWidgetItem(status_vn.get(r[10], r[10])))
-                self.table_history.setItem(row_idx, 11, QTableWidgetItem(paid_vn.get(r[11], r[11])))
+
+                item_a3 = QTableWidgetItem(f"{a3_v:,}")
+                item_a3.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if a3_v > 0:
+                    item_a3.setForeground(QColor("#b45309"))
+                    item_a3.setFont(bold_font)
+                self.table_history.setItem(row_idx, 8, item_a3)
+
+                item_a4_reg = QTableWidgetItem(f"{a4_reg_v:,}")
+                item_a4_reg.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                self.table_history.setItem(row_idx, 9, item_a4_reg)
+
+                item_a4_cov = QTableWidgetItem(f"{a4_cov_v:,}")
+                item_a4_cov.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if a4_cov_v > 0:
+                    item_a4_cov.setForeground(QColor("#7c3aed"))
+                    item_a4_cov.setFont(bold_font)
+                self.table_history.setItem(row_idx, 10, item_a4_cov)
+
+                item_tot = QTableWidgetItem(f"{r[11]:,}")
+                item_tot.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                item_tot.setFont(bold_font)
+                self.table_history.setItem(row_idx, 11, item_tot)
+
+                self.table_history.setItem(row_idx, 12, QTableWidgetItem(f"{r[12]:,.0f} đ"))
+                self.table_history.setItem(row_idx, 13, QTableWidgetItem(status_vn.get(r[13], r[13])))
+                self.table_history.setItem(row_idx, 14, QTableWidgetItem(paid_vn.get(r[14], r[14])))
                 # Lưu saved_path vào item data
                 item_0 = self.table_history.item(row_idx, 0)
                 if item_0:
-                    item_0.setData(Qt.UserRole, r[12])
+                    item_0.setData(Qt.UserRole, r[15])
             self.table_history.setUpdatesEnabled(True)
         finally:
             conn.close()
@@ -3744,7 +3879,11 @@ class MainWindow(QMainWindow):
         # 1. Dashboard summary
         summary = get_dashboard_summary()
         self.lbl_dash_today.setText(
-            f"Hôm nay: {summary['today_jobs']} lượt | {summary['today_sheets']:,} tờ | {summary['today_amount']:,.0f} đ"
+            f"Hôm nay: {summary['today_jobs']} lượt | {summary['today_sheets']:,} tờ "
+            f"(A3: {summary.get('today_sheets_a3', 0):,} • "
+            f"A4 thường: {summary.get('today_sheets_a4_regular', 0):,} • "
+            f"A4 bìa: {summary.get('today_sheets_a4_cover', 0):,}) | "
+            f"{summary['today_amount']:,.0f} đ"
         )
         self.lbl_dash_debt.setText(
             f"Tổng nợ chưa thu: {summary['unpaid_amount']:,.0f} đ ({summary['unpaid_jobs']} lượt chưa thu)"
@@ -3754,26 +3893,67 @@ class MainWindow(QMainWindow):
         time_range = self.cb_report_time.currentData()
         req_reports = get_report_by_requesters(time_range)
 
+        total_jobs = sum(int(r['job_count'] or 0) for r in req_reports)
+        total_a3 = sum(int(r.get('total_sheets_a3') or 0) for r in req_reports)
+        total_a4_reg = sum(int(r.get('total_sheets_a4_regular') or 0) for r in req_reports)
+        total_a4_cov = sum(int(r.get('total_sheets_a4_cover') or 0) for r in req_reports)
+        total_sheets = sum(int(r['total_sheets'] or 0) for r in req_reports)
+        total_amt = sum(float(r['total_amount'] or 0) for r in req_reports)
+        if hasattr(self, 'lbl_report_paper_summary'):
+            self.lbl_report_paper_summary.setText(
+                f"📊 Tổng hợp kỳ báo cáo ({total_jobs:,} lượt): Tổng {total_sheets:,} tờ  |  "
+                f"📄 A3: {total_a3:,} tờ  |  📃 A4 thường: {total_a4_reg:,} tờ  |  "
+                f"🎨 A4 bìa: {total_a4_cov:,} tờ  |  💰 {total_amt:,.0f} đ"
+            )
+
         self.table_report.setUpdatesEnabled(False)
         self.table_report.clearContents()
         self.table_report.setRowCount(len(req_reports))
         type_vn = {"teacher": "Giáo viên", "class": "Lớp", "other": "Khác"}
+        bold_font = QFont("Segoe UI", 9, QFont.Bold)
 
         for idx, r in enumerate(req_reports):
+            a3_v = int(r.get('total_sheets_a3') or 0)
+            a4_reg_v = int(r.get('total_sheets_a4_regular') or 0)
+            a4_cov_v = int(r.get('total_sheets_a4_cover') or 0)
+
             self.table_report.setItem(idx, 0, QTableWidgetItem(str(r['id'])))
             self.table_report.setItem(idx, 1, QTableWidgetItem(r['name']))
             self.table_report.setItem(idx, 2, QTableWidgetItem(type_vn.get(r['type'], r['type'])))
             dept_or_grade = r.get('department') or (f"Khối {r['grade']}" if r.get('type') == 'class' and r.get('grade') else "")
             self.table_report.setItem(idx, 3, QTableWidgetItem(dept_or_grade))
             self.table_report.setItem(idx, 4, QTableWidgetItem(str(r['job_count'])))
-            self.table_report.setItem(idx, 5, QTableWidgetItem(f"{r['total_sheets']:,}"))
-            self.table_report.setItem(idx, 6, QTableWidgetItem(f"{r['total_amount']:,.0f} đ"))
+
+            item_a3 = QTableWidgetItem(f"{a3_v:,}")
+            item_a3.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            if a3_v > 0:
+                item_a3.setForeground(QColor("#b45309"))
+                item_a3.setFont(bold_font)
+            self.table_report.setItem(idx, 5, item_a3)
+
+            item_a4_reg = QTableWidgetItem(f"{a4_reg_v:,}")
+            item_a4_reg.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            self.table_report.setItem(idx, 6, item_a4_reg)
+
+            item_a4_cov = QTableWidgetItem(f"{a4_cov_v:,}")
+            item_a4_cov.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            if a4_cov_v > 0:
+                item_a4_cov.setForeground(QColor("#7c3aed"))
+                item_a4_cov.setFont(bold_font)
+            self.table_report.setItem(idx, 7, item_a4_cov)
+
+            item_tot = QTableWidgetItem(f"{r['total_sheets']:,}")
+            item_tot.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            item_tot.setFont(bold_font)
+            self.table_report.setItem(idx, 8, item_tot)
+
+            self.table_report.setItem(idx, 9, QTableWidgetItem(f"{r['total_amount']:,.0f} đ"))
 
             debt_item = QTableWidgetItem(f"{r['debt_amount']:,.0f} đ")
             if r['debt_amount'] > 0:
                 debt_item.setForeground(QColor("#dc2626"))
-                debt_item.setFont(QFont("Segoe UI", 9, QFont.Bold))
-            self.table_report.setItem(idx, 7, debt_item)
+                debt_item.setFont(bold_font)
+            self.table_report.setItem(idx, 10, debt_item)
         self.table_report.setUpdatesEnabled(True)
 
     def mark_selected_requester_paid(self):

@@ -5,6 +5,8 @@ import socket
 import logging
 import shutil
 
+from app.services.paper_stats import resolve_job_paper_breakdown
+
 logger = logging.getLogger("print_manager.db")
 
 DEFAULT_PRESETS = [
@@ -239,11 +241,37 @@ def init_db():
                 ("scale_mode", "TEXT DEFAULT 'fit'"),
                 ("print_engine", "TEXT DEFAULT 'gdi'"),
                 ("driver_summary", "TEXT"),
+                ("sheets_a3", "INTEGER NOT NULL DEFAULT 0"),
+                ("sheets_a4_regular", "INTEGER NOT NULL DEFAULT 0"),
+                ("sheets_a4_cover", "INTEGER NOT NULL DEFAULT 0"),
             ]
             for c_name, c_type in new_pj_cols:
                 if c_name not in pj_cols:
                     conn.execute(f"ALTER TABLE print_jobs ADD COLUMN {c_name} {c_type};")
                     logger.info(f"Da chay migration them cot {c_name} vao bang print_jobs.")
+
+            # Backfill an toan & idempotent cho cac ban ghi print_jobs cu
+            cur.execute("""
+                SELECT id, paper, pages, copies, sheets, duplex, layout_mode, cover_mode, media_type
+                FROM print_jobs
+                WHERE COALESCE(sheets, 0) > 0
+                  AND COALESCE(sheets_a3, 0) = 0
+                  AND COALESCE(sheets_a4_regular, 0) = 0
+                  AND COALESCE(sheets_a4_cover, 0) = 0
+            """)
+            legacy_rows = cur.fetchall()
+            if legacy_rows:
+                updates = []
+                for lrow in legacy_rows:
+                    a3, a4_reg, a4_cov = resolve_job_paper_breakdown(dict(lrow))
+                    if (a3, a4_reg, a4_cov) != (0, 0, 0):
+                        updates.append((a3, a4_reg, a4_cov, lrow["id"]))
+                if updates:
+                    conn.executemany(
+                        "UPDATE print_jobs SET sheets_a3 = ?, sheets_a4_regular = ?, sheets_a4_cover = ? WHERE id = ?",
+                        updates
+                    )
+                    logger.info(f"Da backfill phan loai giay cho {len(updates)} luot in cu.")
 
             # Indexes toi uu hieu nang cho Dashboard & Bao cao
             conn.execute("CREATE INDEX IF NOT EXISTS idx_print_jobs_dashboard ON print_jobs(status, paid_status, is_free);")

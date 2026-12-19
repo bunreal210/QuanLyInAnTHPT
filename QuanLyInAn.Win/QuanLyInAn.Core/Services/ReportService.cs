@@ -16,8 +16,13 @@ public sealed class ReportService
     public DashboardSummary GetDashboardSummary()
     {
         using var conn = _db.CreateConnection();
-        var today = conn.QueryFirst<(int Count, int Sheets, double Amount)>("""
-            SELECT COUNT(*), COALESCE(SUM(sheets), 0), COALESCE(SUM(amount), 0)
+        var today = conn.QueryFirst<(int Count, int Sheets, int SheetsA3, int SheetsA4Reg, int SheetsA4Cov, double Amount)>("""
+            SELECT COUNT(*),
+                   COALESCE(SUM(sheets), 0),
+                   COALESCE(SUM(sheets_a3), 0),
+                   COALESCE(SUM(sheets_a4_regular), 0),
+                   COALESCE(SUM(sheets_a4_cover), 0),
+                   COALESCE(SUM(amount), 0)
             FROM print_jobs
             WHERE date(created_at) = date('now', 'localtime')
               AND status NOT IN ('cancelled', 'error');
@@ -41,6 +46,9 @@ public sealed class ReportService
         {
             TodayJobs = today.Count,
             TodaySheets = today.Sheets,
+            TodaySheetsA3 = today.SheetsA3,
+            TodaySheetsA4Regular = today.SheetsA4Reg,
+            TodaySheetsA4Cover = today.SheetsA4Cov,
             TodayAmount = today.Amount,
             UnpaidAmount = unpaid.Amount,
             UnpaidJobs = unpaid.Count,
@@ -62,6 +70,9 @@ public sealed class ReportService
         string sql = $"""
             SELECT r.id, r.name, r.type, r.department, r.grade,
                    COUNT(j.id) AS JobCount,
+                   COALESCE(SUM(j.sheets_a3), 0) AS TotalSheetsA3,
+                   COALESCE(SUM(j.sheets_a4_regular), 0) AS TotalSheetsA4Regular,
+                   COALESCE(SUM(j.sheets_a4_cover), 0) AS TotalSheetsA4Cover,
                    COALESCE(SUM(j.sheets), 0) AS TotalSheets,
                    COALESCE(SUM(j.amount), 0) AS TotalAmount,
                    COALESCE(SUM(CASE WHEN j.paid_status = 'paid' THEN j.amount ELSE 0 END), 0) AS PaidAmount,

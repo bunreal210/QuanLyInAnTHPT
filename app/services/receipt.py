@@ -4,6 +4,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import pymupdf
 
+from app.services.paper_stats import resolve_job_paper_breakdown
+
 
 def number_to_vietnamese_words(n: int) -> str:
     """Chuyen so tien thanh chu tieng Viet chuan xac (ho tro moi quy mo so va so am)"""
@@ -112,8 +114,8 @@ def generate_receipt_pdf(
     fn_reg = "vn" if reg_font_path else "helv"
     fn_bold = "vnb" if bold_font_path else "helv"
 
-    col_x = [50, 78, 175, 360, 400, 440, 488, 545]
-    headers = ["STT", "Thời gian", "Tên tài liệu / Đề thi", "Trang", "Bản", "Số tờ", "Thành tiền"]
+    col_x = [35, 58, 132, 276, 304, 332, 364, 416, 456, 494, 560]
+    headers = ["STT", "Thời gian", "Tên tài liệu / Đề thi", "Tr.", "Bản", "A3", "A4 thường", "A4 bìa", "Tổng tờ", "Thành tiền"]
 
     def _new_page() -> pymupdf.Page:
         p = doc.new_page(width=595, height=842)
@@ -126,7 +128,7 @@ def generate_receipt_pdf(
     def _draw_table_header(p: pymupdf.Page, y_pos: float) -> float:
         p.draw_rect(pymupdf.Rect(col_x[0], y_pos, col_x[-1], y_pos + 22), color=(0.2, 0.4, 0.8), fill=(0.92, 0.95, 0.99))
         for i, h in enumerate(headers):
-            p.insert_text(pymupdf.Point(col_x[i] + 4, y_pos + 15), h, fontsize=9, fontname=fn_bold, color=(0.1, 0.2, 0.5))
+            p.insert_text(pymupdf.Point(col_x[i] + 3, y_pos + 14.5), h, fontsize=8, fontname=fn_bold, color=(0.1, 0.2, 0.5))
         return y_pos + 22
 
     # Trang 1: Header + Thong tin doi tuong
@@ -155,6 +157,9 @@ def generate_receipt_pdf(
     y += 25
     y = _draw_table_header(page, y)
 
+    total_a3 = 0
+    total_a4_regular = 0
+    total_a4_cover = 0
     total_sheets = 0
     total_amount = 0.0
     row_height = 18.0
@@ -164,49 +169,66 @@ def generate_receipt_pdf(
         if y + row_height > max_y_content:
             page = _new_page()
             page.insert_text(
-                pymupdf.Point(50, 42),
+                pymupdf.Point(35, 42),
                 f"Bảng kê thanh toán (tiếp theo) - {requester_name}",
                 fontsize=10, fontname=fn_bold, color=(0.2, 0.3, 0.6)
             )
             y = _draw_table_header(page, 56.0)
 
         dt_str = str(job.get("created_at", ""))[:16]
-        title = str(job.get("title", ""))[:30]
+        title = str(job.get("title", ""))[:26]
         pages = int(job.get("pages", 1) or 1)
         copies = int(job.get("copies", 1) or 1)
         sheets = int(job.get("sheets", 1) or 1)
+        a3_val, a4_reg_val, a4_cov_val = resolve_job_paper_breakdown(job)
         amount = float(job.get("amount", 0.0) or 0.0)
 
+        total_a3 += a3_val
+        total_a4_regular += a4_reg_val
+        total_a4_cover += a4_cov_val
         total_sheets += sheets
         total_amount += amount
 
         bg_color = (0.98, 0.98, 0.99) if idx % 2 == 1 else (1.0, 1.0, 1.0)
         page.draw_rect(pymupdf.Rect(col_x[0], y, col_x[-1], y + row_height), color=(0.85, 0.85, 0.85), fill=bg_color)
 
-        page.insert_text(pymupdf.Point(col_x[0] + 5, y + 13), str(idx + 1), fontsize=8, fontname=fn_reg)
-        page.insert_text(pymupdf.Point(col_x[1] + 3, y + 13), dt_str, fontsize=8, fontname=fn_reg)
-        page.insert_text(pymupdf.Point(col_x[2] + 4, y + 13), title, fontsize=8, fontname=fn_reg)
-        page.insert_text(pymupdf.Point(col_x[3] + 8, y + 13), str(pages), fontsize=8, fontname=fn_reg)
-        page.insert_text(pymupdf.Point(col_x[4] + 8, y + 13), str(copies), fontsize=8, fontname=fn_reg)
-        page.insert_text(pymupdf.Point(col_x[5] + 8, y + 13), str(sheets), fontsize=8, fontname=fn_reg)
-        page.insert_text(pymupdf.Point(col_x[6] + 4, y + 13), f"{amount:,.0f} đ", fontsize=8, fontname=fn_reg, color=(0.1, 0.1, 0.1))
+        page.insert_text(pymupdf.Point(col_x[0] + 3, y + 12.5), str(idx + 1), fontsize=7.5, fontname=fn_reg)
+        page.insert_text(pymupdf.Point(col_x[1] + 2, y + 12.5), dt_str, fontsize=7.5, fontname=fn_reg)
+        page.insert_text(pymupdf.Point(col_x[2] + 3, y + 12.5), title, fontsize=7.5, fontname=fn_reg)
+        page.insert_text(pymupdf.Point(col_x[3] + 5, y + 12.5), str(pages), fontsize=7.5, fontname=fn_reg)
+        page.insert_text(pymupdf.Point(col_x[4] + 5, y + 12.5), str(copies), fontsize=7.5, fontname=fn_reg)
+        page.insert_text(pymupdf.Point(col_x[5] + 4, y + 12.5), f"{a3_val:,}", fontsize=7.5, fontname=fn_reg)
+        page.insert_text(pymupdf.Point(col_x[6] + 6, y + 12.5), f"{a4_reg_val:,}", fontsize=7.5, fontname=fn_reg)
+        page.insert_text(pymupdf.Point(col_x[7] + 6, y + 12.5), f"{a4_cov_val:,}", fontsize=7.5, fontname=fn_reg)
+        page.insert_text(pymupdf.Point(col_x[8] + 5, y + 12.5), f"{sheets:,}", fontsize=7.5, fontname=fn_reg)
+        page.insert_text(pymupdf.Point(col_x[9] + 3, y + 12.5), f"{amount:,.0f} đ", fontsize=7.5, fontname=fn_reg, color=(0.1, 0.1, 0.1))
 
         y += row_height
 
-    # Neu phan Tong cong + Chu ky khong du cho (~135pt) o trang cuoi -> sang trang moi
-    if y + 135 > 805:
+    # Neu phan Tong cong + Chi tiet giay + Chu ky khong du cho (~155pt) o trang cuoi -> sang trang moi
+    if y + 155 > 805:
         page = _new_page()
         y = 60.0
 
     # Dong tong cong
     page.draw_rect(pymupdf.Rect(col_x[0], y, col_x[-1], y + 22), color=(0.2, 0.4, 0.8), fill=(0.94, 0.97, 1.0))
-    page.insert_text(pymupdf.Point(col_x[0] + 10, y + 15), f"TỔNG CỘNG ({len(jobs)} lượt):", fontsize=9, fontname=fn_bold, color=(0.1, 0.2, 0.6))
-    page.insert_text(pymupdf.Point(col_x[5] + 4, y + 15), f"{total_sheets:,}", fontsize=9, fontname=fn_bold, color=(0.1, 0.2, 0.6))
-    page.insert_text(pymupdf.Point(col_x[6] + 2, y + 15), f"{total_amount:,.0f} đ", fontsize=9.5, fontname=fn_bold, color=(0.8, 0.1, 0.1))
+    page.insert_text(pymupdf.Point(col_x[0] + 6, y + 14.5), f"TỔNG CỘNG ({len(jobs)} lượt):", fontsize=8.5, fontname=fn_bold, color=(0.1, 0.2, 0.6))
+    page.insert_text(pymupdf.Point(col_x[5] + 3, y + 14.5), f"{total_a3:,}", fontsize=8, fontname=fn_bold, color=(0.7, 0.35, 0.05))
+    page.insert_text(pymupdf.Point(col_x[6] + 4, y + 14.5), f"{total_a4_regular:,}", fontsize=8, fontname=fn_bold, color=(0.1, 0.2, 0.6))
+    page.insert_text(pymupdf.Point(col_x[7] + 4, y + 14.5), f"{total_a4_cover:,}", fontsize=8, fontname=fn_bold, color=(0.45, 0.18, 0.7))
+    page.insert_text(pymupdf.Point(col_x[8] + 3, y + 14.5), f"{total_sheets:,}", fontsize=8, fontname=fn_bold, color=(0.1, 0.2, 0.6))
+    page.insert_text(pymupdf.Point(col_x[9] + 2, y + 14.5), f"{total_amount:,.0f} đ", fontsize=8.5, fontname=fn_bold, color=(0.8, 0.1, 0.1))
 
-    y += 35
+    y += 36
+    page.insert_text(
+        pymupdf.Point(35, y),
+        f"Chi tiết giấy in: A3: {total_a3:,} tờ  |  A4 thường: {total_a4_regular:,} tờ  |  A4 bìa: {total_a4_cover:,} tờ  |  Tổng cộng: {total_sheets:,} tờ",
+        fontsize=9, fontname=fn_bold, color=(0.1, 0.25, 0.55)
+    )
+
+    y += 18
     words = number_to_vietnamese_words(int(round(total_amount)))
-    page.insert_text(pymupdf.Point(50, y), f"Số tiền viết bằng chữ: {words}", fontsize=9.5, fontname=fn_bold, color=(0.2, 0.2, 0.2))
+    page.insert_text(pymupdf.Point(35, y), f"Số tiền viết bằng chữ: {words}", fontsize=9.5, fontname=fn_bold, color=(0.2, 0.2, 0.2))
 
     y += 40
     page.insert_text(pymupdf.Point(75, y), "NGƯỜI NỘP TIỀN", fontsize=10, fontname=fn_bold, color=(0.1, 0.1, 0.1))

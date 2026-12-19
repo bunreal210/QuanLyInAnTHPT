@@ -4,6 +4,7 @@ import unicodedata
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 from app.db.connection import get_connection, get_machine_name
+from app.services.paper_stats import resolve_job_paper_breakdown
 
 def normalize_paper_name(paper: str) -> str:
     """Chuan hoa ten kho giay tu driver may in (vd: 'A4 (210 x 297 mm)' -> 'A4')"""
@@ -481,10 +482,23 @@ def create_print_job(job_data: dict) -> int:
                 if prow:
                     data['printer_id'] = prow[0]
 
+            has_breakdown_keys = all(k in data for k in ('sheets_a3', 'sheets_a4_regular', 'sheets_a4_cover'))
+            breakdown_sum = (
+                int(data.get('sheets_a3') or 0)
+                + int(data.get('sheets_a4_regular') or 0)
+                + int(data.get('sheets_a4_cover') or 0)
+            )
+            if not has_breakdown_keys or (breakdown_sum == 0 and int(data.get('sheets') or 0) > 0):
+                a3, a4_reg, a4_cov = resolve_job_paper_breakdown(data)
+                data['sheets_a3'] = a3
+                data['sheets_a4_regular'] = a4_reg
+                data['sheets_a4_cover'] = a4_cov
+
             columns = [
                 'machine_name', 'requester_id', 'payer_id', 'related_classes', 'title',
                 'file_type', 'original_file_path', 'pages', 'page_range', 'copies',
-                'sheets', 'printer_id', 'printer_name', 'original_paper', 'paper',
+                'sheets', 'sheets_a3', 'sheets_a4_regular', 'sheets_a4_cover',
+                'printer_id', 'printer_name', 'original_paper', 'paper',
                 'duplex', 'color', 'layout_mode', 'staple', 'cover_mode',
                 'tray', 'media_type', 'resolution_dpi', 'orientation', 'collate_copies',
                 'scale_mode', 'print_engine', 'driver_summary',

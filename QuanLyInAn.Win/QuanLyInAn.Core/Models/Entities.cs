@@ -131,6 +131,9 @@ public class PrintJob
     public string? PageRange { get; set; }
     public int Copies { get; set; } = 1;
     public int Sheets { get; set; } = 1;
+    public int SheetsA3 { get; set; }
+    public int SheetsA4Regular { get; set; }
+    public int SheetsA4Cover { get; set; }
     public long? PrinterId { get; set; }
     public string? PrinterName { get; set; }
     public string OriginalPaper { get; set; } = "auto";
@@ -190,6 +193,10 @@ public class CostCalculationResult
     public int TotalSheets { get; set; }
     public int TotalSides { get; set; }
     public int TotalPages { get; set; }
+    public int SheetsA3 { get; set; }
+    public int SheetsA4Regular { get; set; }
+    public int SheetsA4Cover { get; set; }
+    public int SheetsOther { get; set; }
     public double UnitPrice { get; set; }
     public double Amount { get; set; }
     public string UnitType { get; set; } = "sheet";
@@ -200,10 +207,23 @@ public class DashboardSummary
 {
     public int TodayJobs { get; set; }
     public int TodaySheets { get; set; }
+    public int TodaySheetsA3 { get; set; }
+    public int TodaySheetsA4Regular { get; set; }
+    public int TodaySheetsA4Cover { get; set; }
     public double TodayAmount { get; set; }
     public double UnpaidAmount { get; set; }
     public int UnpaidJobs { get; set; }
     public double PaidAmount { get; set; }
+}
+
+public class HistoryPaperSummary
+{
+    public int ValidJobs { get; set; }
+    public int TotalSheets { get; set; }
+    public int TotalSheetsA3 { get; set; }
+    public int TotalSheetsA4Regular { get; set; }
+    public int TotalSheetsA4Cover { get; set; }
+    public double TotalAmount { get; set; }
 }
 
 public class RequesterReportRow
@@ -214,6 +234,9 @@ public class RequesterReportRow
     public string? Department { get; set; }
     public int? Grade { get; set; }
     public int JobCount { get; set; }
+    public int TotalSheetsA3 { get; set; }
+    public int TotalSheetsA4Regular { get; set; }
+    public int TotalSheetsA4Cover { get; set; }
     public int TotalSheets { get; set; }
     public double TotalAmount { get; set; }
     public double PaidAmount { get; set; }
@@ -272,6 +295,10 @@ public class PrintJobSyncDto
     public string? PageRange { get; set; }
     public int Copies { get; set; }
     public int Sheets { get; set; }
+    public int SheetsA3 { get; set; }
+    public int SheetsA4Regular { get; set; }
+    public int SheetsA4Cover { get; set; }
+    public string? MediaType { get; set; }
     public string? PrinterName { get; set; }
     public string OriginalPaper { get; set; } = "auto";
     public string Paper { get; set; } = "A4";

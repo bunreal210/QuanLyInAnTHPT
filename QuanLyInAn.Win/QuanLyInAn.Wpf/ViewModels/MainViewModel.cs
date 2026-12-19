@@ -286,7 +286,13 @@ public partial class MainViewModel : ObservableObject
     public ObservableCollection<RequesterReportRow> ReportRows { get; } = [];
 
     [ObservableProperty]
-    private string _dashboardTodayText = "Hôm nay: 0 lượt | 0 tờ | 0 đ";
+    private string _historySummaryText = "📊 Tổng hợp theo bộ lọc (0 lượt hợp lệ): Tổng 0 tờ  |  📄 A3: 0 tờ  |  📃 A4 thường: 0 tờ  |  🎨 A4 bìa: 0 tờ  |  💰 0 đ";
+
+    [ObservableProperty]
+    private string _reportSummaryText = "📊 Tổng hợp kỳ báo cáo (0 lượt): Tổng 0 tờ  |  📄 A3: 0 tờ  |  📃 A4 thường: 0 tờ  |  🎨 A4 bìa: 0 tờ  |  💰 0 đ";
+
+    [ObservableProperty]
+    private string _dashboardTodayText = "Hôm nay: 0 lượt | 0 tờ (A3: 0 • A4 thường: 0 • A4 bìa: 0) | 0 đ";
 
     [ObservableProperty]
     private string _dashboardDebtText = "Tổng nợ chưa thu: 0 đ (0 lượt chưa thu)";
@@ -1293,11 +1299,15 @@ public partial class MainViewModel : ObservableObject
             duplex: isBooklet ? 3 : SelectedDuplex,
             color: SelectedColor,
             isBooklet: isBooklet,
-            nup: nup);
+            nup: nup,
+            coverMode: CoverMode,
+            coverDuplex: CoverDuplex,
+            mediaType: SelectedMediaType?.Name);
 
         string unitLbl = cost.UnitType == "page" ? "mặt" : "tờ";
+        string bdText = PaperBreakdownHelper.FormatShortBreakdown(cost.SheetsA3, cost.SheetsA4Regular, cost.SheetsA4Cover, cost.TotalSheets);
         UnitPriceText = $"{cost.UnitPrice:N0} đ / {unitLbl}";
-        SheetsCalcText = $"{cost.TotalSheets:N0} tờ ({actualPages} trang x {Math.Max(1, Copies)} bản)";
+        SheetsCalcText = $"{cost.TotalSheets:N0} tờ [{bdText}] ({actualPages} trang x {Math.Max(1, Copies)} bản)";
 
         if (IsFree)
         {
@@ -1578,7 +1588,10 @@ public partial class MainViewModel : ObservableObject
             duplex: isBooklet ? 3 : SelectedDuplex,
             color: SelectedColor,
             isBooklet: isBooklet,
-            nup: is2Up ? 2 : 1);
+            nup: is2Up ? 2 : 1,
+            coverMode: CoverMode,
+            coverDuplex: CoverDuplex,
+            mediaType: SelectedMediaType?.Name);
 
         double? ovAmount = IsOverrideAmount && double.TryParse(OverrideAmountText.Replace(",", "").Replace(".", "").Trim(), out double ov)
             ? ov : null;
@@ -1604,6 +1617,9 @@ public partial class MainViewModel : ObservableObject
             PageRange = string.IsNullOrWhiteSpace(PageRange) ? "Toàn bộ" : PageRange.Trim(),
             Copies = copies,
             Sheets = cost.TotalSheets,
+            SheetsA3 = cost.SheetsA3,
+            SheetsA4Regular = cost.SheetsA4Regular,
+            SheetsA4Cover = cost.SheetsA4Cover,
             PrinterId = printerId,
             PrinterName = printerName,
             OriginalPaper = OriginalPaper,
@@ -1613,6 +1629,8 @@ public partial class MainViewModel : ObservableObject
             LayoutMode = SelectedLayoutMode,
             Staple = Staple,
             CoverMode = CoverMode,
+            CoverTrayCode = CoverTrayCode,
+            CoverDuplex = CoverDuplex,
             Tray = trayKey,
             MediaType = SelectedMediaType?.Name ?? "",
             ResolutionDpi = resDpi,
@@ -1649,7 +1667,8 @@ public partial class MainViewModel : ObservableObject
         AppliedSyncEventCount = _deltaSync.GetAppliedEventCount();
 
         IsBusy = false;
-        StatusMessage = $"✅ Đã lưu sổ [{job.Title}] ({job.Sheets} tờ - {job.Amount:N0} đ).";
+        string savedBd = PaperBreakdownHelper.FormatShortBreakdown(job.SheetsA3, job.SheetsA4Regular, job.SheetsA4Cover, job.Sheets);
+        StatusMessage = $"✅ Đã lưu sổ [{job.Title}] ({job.Sheets:N0} tờ [{savedBd}] - {job.Amount:N0} đ).";
         return true;
     }
 
@@ -1658,6 +1677,12 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     public void RefreshHistory()
     {
+        var summary = _repo.GetPrintJobsSummary(HistorySearchText, "all", "all", HistoryTimeFilter);
+        HistorySummaryText =
+            $"📊 Tổng hợp theo bộ lọc ({summary.ValidJobs:N0} lượt hợp lệ): Tổng {summary.TotalSheets:N0} tờ  |  " +
+            $"📄 A3: {summary.TotalSheetsA3:N0} tờ  |  📃 A4 thường: {summary.TotalSheetsA4Regular:N0} tờ  |  " +
+            $"🎨 A4 bìa: {summary.TotalSheetsA4Cover:N0} tờ  |  💰 {summary.TotalAmount:N0} đ";
+
         HistoryJobs.Clear();
         foreach (var j in _repo.GetPrintJobs(HistorySearchText, "all", "all", 250, HistoryTimeFilter))
             HistoryJobs.Add(j);
@@ -1768,12 +1793,35 @@ public partial class MainViewModel : ObservableObject
     public void RefreshReports()
     {
         var s = _reports.GetDashboardSummary();
-        DashboardTodayText = $"Hôm nay: {s.TodayJobs} lượt | {s.TodaySheets:N0} tờ | {s.TodayAmount:N0} đ";
+        DashboardTodayText =
+            $"Hôm nay: {s.TodayJobs} lượt | {s.TodaySheets:N0} tờ " +
+            $"(A3: {s.TodaySheetsA3:N0} • A4 thường: {s.TodaySheetsA4Regular:N0} • A4 bìa: {s.TodaySheetsA4Cover:N0}) | " +
+            $"{s.TodayAmount:N0} đ";
         DashboardDebtText = $"Tổng nợ chưa thu: {s.UnpaidAmount:N0} đ ({s.UnpaidJobs} lượt chưa thu)";
 
+        var rows = _reports.GetReportByRequesters(ReportTimeRange);
         ReportRows.Clear();
-        foreach (var row in _reports.GetReportByRequesters(ReportTimeRange))
+        int totalJobs = 0;
+        int totalA3 = 0;
+        int totalA4Reg = 0;
+        int totalA4Cov = 0;
+        int totalSheets = 0;
+        double totalAmt = 0;
+        foreach (var row in rows)
+        {
             ReportRows.Add(row);
+            totalJobs += row.JobCount;
+            totalA3 += row.TotalSheetsA3;
+            totalA4Reg += row.TotalSheetsA4Regular;
+            totalA4Cov += row.TotalSheetsA4Cover;
+            totalSheets += row.TotalSheets;
+            totalAmt += row.TotalAmount;
+        }
+
+        ReportSummaryText =
+            $"📊 Tổng hợp kỳ báo cáo ({totalJobs:N0} lượt): Tổng {totalSheets:N0} tờ  |  " +
+            $"📄 A3: {totalA3:N0} tờ  |  📃 A4 thường: {totalA4Reg:N0} tờ  |  " +
+            $"🎨 A4 bìa: {totalA4Cov:N0} tờ  |  💰 {totalAmt:N0} đ";
     }
 
     [RelayCommand]

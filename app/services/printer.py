@@ -527,7 +527,7 @@ def print_pdf_document(
 
         res_cov = {"success": True}
         if c_pdf and os.path.exists(c_pdf):
-            cov_dup = 0 if cover_mode == 1 else duplex
+            cov_dup = 0 if cover_mode in (1, 2) else duplex
             res_cov = _run_single(c_pdf, cov_dup, resolved_cover_tray, f"{doc_title} [Bia]")
             if not res_cov.get("success"):
                 return res_cov

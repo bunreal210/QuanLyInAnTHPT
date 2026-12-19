@@ -379,10 +379,10 @@ class PrintConfigDialog(QDialog):
 
         grid.addWidget(QLabel("Chế độ tách bìa riêng:"), 1, 0)
         self.cb_cover = QComboBox()
-        self.cb_cover.addItem("❌ Không tách bìa riêng", 0)
-        self.cb_cover.addItem("🎨 Bìa trước (Trang 1) lấy từ Khay bìa", 1)
-        self.cb_cover.addItem("🎨 Cả bìa trước & bìa sau lấy từ Khay bìa", 2)
-        self.cb_cover.addItem("📄 Toàn bộ tài liệu lấy từ Khay bìa", 3)
+        self.cb_cover.addItem("❌ Không in bìa (Giấy thường)", 0)
+        self.cb_cover.addItem("🎨 Bìa trước (Khay 2 - A4 bìa) + Ruột thường", 1)
+        self.cb_cover.addItem("🎨 Bìa trước & sau (Khay 2 - A4 bìa) + Ruột thường", 2)
+        self.cb_cover.addItem("📄 Toàn bộ là giấy bìa (Khay 2 - A4 bìa)", 3)
         self.cb_cover.currentIndexChanged.connect(self.update_summary_label)
         grid.addWidget(self.cb_cover, 1, 1)
 

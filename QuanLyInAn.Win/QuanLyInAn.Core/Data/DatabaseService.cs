@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using QuanLyInAn.Core.Helpers;
 
 namespace QuanLyInAn.Core.Data;
 
@@ -157,6 +158,11 @@ public sealed class DatabaseService
         EnsureColumn(conn, tx, "print_jobs", "layout_mode", "TEXT DEFAULT 'standard'");
         EnsureColumn(conn, tx, "print_jobs", "staple", "INTEGER DEFAULT 0");
         EnsureColumn(conn, tx, "print_jobs", "cover_mode", "INTEGER DEFAULT 0");
+        EnsureColumn(conn, tx, "print_jobs", "cover_tray_code", "INTEGER DEFAULT 0");
+        EnsureColumn(conn, tx, "print_jobs", "cover_duplex", "INTEGER DEFAULT 0");
+        EnsureColumn(conn, tx, "print_jobs", "sheets_a3", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(conn, tx, "print_jobs", "sheets_a4_regular", "INTEGER NOT NULL DEFAULT 0");
+        EnsureColumn(conn, tx, "print_jobs", "sheets_a4_cover", "INTEGER NOT NULL DEFAULT 0");
         EnsureColumn(conn, tx, "print_jobs", "tray", "TEXT DEFAULT 'auto'");
         EnsureColumn(conn, tx, "print_jobs", "media_type", "TEXT");
         EnsureColumn(conn, tx, "print_jobs", "resolution_dpi", "INTEGER DEFAULT 0");
@@ -188,6 +194,7 @@ public sealed class DatabaseService
         BackfillSyncUuids(conn, tx, "print_jobs");
         BackfillSyncUuids(conn, tx, "price_rules");
         BackfillSyncUuids(conn, tx, "presets");
+        BackfillPaperBreakdowns(conn, tx);
 
         SeedDefaultData(conn, tx);
 
@@ -231,6 +238,54 @@ public sealed class DatabaseService
             upd.Parameters.AddWithValue("@uuid", Guid.NewGuid().ToString("N"));
             upd.Parameters.AddWithValue("@now", nowUtc);
             upd.Parameters.AddWithValue("@id", id);
+            upd.ExecuteNonQuery();
+        }
+    }
+
+    private static void BackfillPaperBreakdowns(SqliteConnection conn, SqliteTransaction tx)
+    {
+        var pending = new List<(long Id, int A3, int A4Reg, int A4Cov)>();
+        using (var cmd = conn.CreateCommand())
+        {
+            cmd.Transaction = tx;
+            cmd.CommandText = """
+                SELECT id, sheets, paper, pages, copies, duplex, layout_mode, cover_mode, cover_duplex, media_type
+                FROM print_jobs
+                WHERE COALESCE(sheets, 0) > 0
+                  AND COALESCE(sheets_a3, 0) = 0
+                  AND COALESCE(sheets_a4_regular, 0) = 0
+                  AND COALESCE(sheets_a4_cover, 0) = 0;
+                """;
+            using var reader = cmd.ExecuteReader();
+            while (reader.Read())
+            {
+                long id = reader.GetInt64(0);
+                int sheets = reader.IsDBNull(1) ? 0 : reader.GetInt32(1);
+                string paper = reader.IsDBNull(2) ? "A4" : reader.GetString(2);
+                int pages = reader.IsDBNull(3) ? 1 : reader.GetInt32(3);
+                int copies = reader.IsDBNull(4) ? 1 : reader.GetInt32(4);
+                int duplex = reader.IsDBNull(5) ? 1 : reader.GetInt32(5);
+                string layoutMode = reader.IsDBNull(6) ? "standard" : reader.GetString(6);
+                int coverMode = reader.IsDBNull(7) ? 0 : reader.GetInt32(7);
+                int coverDuplex = reader.IsDBNull(8) ? 0 : reader.GetInt32(8);
+                string? mediaType = reader.IsDBNull(9) ? null : reader.GetString(9);
+
+                var (a3, a4Reg, a4Cov) = PaperBreakdownHelper.ResolveJobPaperBreakdown(
+                    0, 0, 0, sheets, paper, pages, copies, duplex, layoutMode, coverMode, coverDuplex, mediaType);
+                if (a3 + a4Reg + a4Cov > 0)
+                    pending.Add((id, a3, a4Reg, a4Cov));
+            }
+        }
+
+        foreach (var item in pending)
+        {
+            using var upd = conn.CreateCommand();
+            upd.Transaction = tx;
+            upd.CommandText = "UPDATE print_jobs SET sheets_a3 = @a3, sheets_a4_regular = @a4Reg, sheets_a4_cover = @a4Cov WHERE id = @id;";
+            upd.Parameters.AddWithValue("@a3", item.A3);
+            upd.Parameters.AddWithValue("@a4Reg", item.A4Reg);
+            upd.Parameters.AddWithValue("@a4Cov", item.A4Cov);
+            upd.Parameters.AddWithValue("@id", item.Id);
             upd.ExecuteNonQuery();
         }
     }
@@ -501,6 +556,9 @@ public sealed class DatabaseService
             page_range TEXT,
             copies INTEGER NOT NULL DEFAULT 1,
             sheets INTEGER NOT NULL DEFAULT 1,
+            sheets_a3 INTEGER NOT NULL DEFAULT 0,
+            sheets_a4_regular INTEGER NOT NULL DEFAULT 0,
+            sheets_a4_cover INTEGER NOT NULL DEFAULT 0,
             printer_id INTEGER,
             printer_name TEXT,
             original_paper TEXT DEFAULT 'auto',
@@ -510,6 +568,8 @@ public sealed class DatabaseService
             layout_mode TEXT DEFAULT 'standard',
             staple INTEGER DEFAULT 0,
             cover_mode INTEGER DEFAULT 0,
+            cover_tray_code INTEGER DEFAULT 0,
+            cover_duplex INTEGER DEFAULT 0,
             tray TEXT DEFAULT 'auto',
             media_type TEXT,
             resolution_dpi INTEGER DEFAULT 0,

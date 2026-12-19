@@ -797,11 +797,12 @@
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
                             <RowDefinition Height="*" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
 
-                        <Border Style="{StaticResource InsetCardStyle}" Margin="0,0,0,10">
+                        <Border Style="{StaticResource InsetCardStyle}" Margin="0,0,0,8">
                             <Grid>
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="Auto" />
@@ -811,7 +812,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="Tìm kiếm nhanh:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,8,0" />
-                                <TextBox Grid.Column="1" Text="{Binding HistorySearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tên người, tên đề, máy in..." Margin="0,0,12,0" />
+                                <TextBox Grid.Column="1" Text="{Binding HistorySearchText, UpdateSourceTrigger=PropertyChanged}" ToolTip="Tên người, tên đề, máy in, khổ giấy..." Margin="0,0,12,0" />
                                 <TextBlock Grid.Column="2" Text="Thời gian:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,8,0" />
                                 <ComboBox Grid.Column="3" SelectedValuePath="Tag" SelectedValue="{Binding HistoryTimeFilter}" Margin="0,0,10,0">
                                     <ComboBoxItem Content="Toàn bộ" Tag="all" />
@@ -823,25 +824,32 @@
                             </Grid>
                         </Border>
 
-                        <DataGrid Grid.Row="1" ItemsSource="{Binding HistoryJobs}" SelectedItem="{Binding SelectedHistoryJob}"
+                        <Border Grid.Row="1" Background="#F0F9FF" BorderBrush="#BAE6FD" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+                            <TextBlock Text="{Binding HistorySummaryText}" Foreground="#0C4A6E" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        </Border>
+
+                        <DataGrid Grid.Row="2" ItemsSource="{Binding HistoryJobs}" SelectedItem="{Binding SelectedHistoryJob}"
                                   Style="{StaticResource ModernDataGridStyle}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="60" />
-                                <DataGridTextColumn Header="Ngày giờ" Binding="{Binding CreatedAt}" Width="145" />
-                                <DataGridTextColumn Header="Máy tính" Binding="{Binding MachineName}" Width="115" />
-                                <DataGridTextColumn Header="Người in" Binding="{Binding RequesterName}" Width="165" />
-                                <DataGridTextColumn Header="Lớp" Binding="{Binding RelatedClasses}" Width="95" />
+                                <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="52" />
+                                <DataGridTextColumn Header="Ngày giờ" Binding="{Binding CreatedAt}" Width="138" />
+                                <DataGridTextColumn Header="Máy tính" Binding="{Binding MachineName}" Width="105" />
+                                <DataGridTextColumn Header="Người in" Binding="{Binding RequesterName}" Width="145" />
+                                <DataGridTextColumn Header="Lớp" Binding="{Binding RelatedClasses}" Width="82" />
                                 <DataGridTextColumn Header="Tên tài liệu" Binding="{Binding Title}" Width="*" />
-                                <DataGridTextColumn Header="Trang" Binding="{Binding Pages}" Width="60" />
-                                <DataGridTextColumn Header="Bản" Binding="{Binding Copies}" Width="60" />
-                                <DataGridTextColumn Header="Tờ" Binding="{Binding Sheets}" Width="65" />
-                                <DataGridTextColumn Header="Thành tiền" Binding="{Binding Amount, StringFormat={}{0:N0} đ}" Width="110" />
-                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusDisplay}" Width="90" />
-                                <DataGridTextColumn Header="Thanh toán" Binding="{Binding PaidDisplay}" Width="95" />
+                                <DataGridTextColumn Header="Tr." Binding="{Binding Pages}" Width="46" />
+                                <DataGridTextColumn Header="Bản" Binding="{Binding Copies}" Width="50" />
+                                <DataGridTextColumn Header="Tờ A3" Binding="{Binding SheetsA3, StringFormat={}{0:N0}}" Width="64" />
+                                <DataGridTextColumn Header="A4 thường" Binding="{Binding SheetsA4Regular, StringFormat={}{0:N0}}" Width="80" />
+                                <DataGridTextColumn Header="A4 bìa" Binding="{Binding SheetsA4Cover, StringFormat={}{0:N0}}" Width="64" />
+                                <DataGridTextColumn Header="Tổng tờ" Binding="{Binding Sheets, StringFormat={}{0:N0}}" Width="70" />
+                                <DataGridTextColumn Header="Thành tiền" Binding="{Binding Amount, StringFormat={}{0:N0} đ}" Width="105" />
+                                <DataGridTextColumn Header="Trạng thái" Binding="{Binding StatusDisplay}" Width="82" />
+                                <DataGridTextColumn Header="Thanh toán" Binding="{Binding PaidDisplay}" Width="86" />
                             </DataGrid.Columns>
                         </DataGrid>
 
-                        <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,12,0,0">
+                        <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,0">
                             <Button Content="📂 Mở file đã lưu" Command="{Binding OpenSelectedHistoryFileCommand}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" />
                             <Button Content="📁 Mở thư mục chứa" Command="{Binding OpenSelectedHistoryFolderCommand}" Style="{StaticResource SecondaryButtonStyle}" Margin="0,0,8,0" />
                             <Button Content="🔁 In lại lượt này" Click="BtnReprintHistory_Click" Style="{StaticResource InfoButtonStyle}" Margin="0,0,8,0" />
@@ -858,25 +866,26 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
                     <Grid Grid.Row="0" Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" />
                             <ColumnDefinition Width="12" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="10" Padding="16,14">
-                            <TextBlock Text="{Binding DashboardTodayText}" Foreground="#065F46" FontSize="15" FontWeight="Bold" />
+                        <Border Grid.Column="0" Background="#ECFDF5" BorderBrush="#A7F3D0" BorderThickness="1" CornerRadius="10" Padding="16,12">
+                            <TextBlock Text="{Binding DashboardTodayText}" Foreground="#065F46" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" />
                         </Border>
-                        <Border Grid.Column="2" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="10" Padding="16,14">
-                            <TextBlock Text="{Binding DashboardDebtText}" Foreground="#991B1B" FontSize="15" FontWeight="Bold" />
+                        <Border Grid.Column="2" Background="#FEF2F2" BorderBrush="#FECACA" BorderThickness="1" CornerRadius="10" Padding="16,12">
+                            <TextBlock Text="{Binding DashboardDebtText}" Foreground="#991B1B" FontSize="14" FontWeight="Bold" TextWrapping="Wrap" />
                         </Border>
                     </Grid>
 
-                    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12" Margin="0,0,0,10">
+                    <Border Grid.Row="1" Style="{StaticResource CardBorderStyle}" Padding="12" Margin="0,0,0,8">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Khoảng thời gian báo cáo:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,10,0" />
                             <ComboBox Width="190" SelectedValuePath="Tag" SelectedValue="{Binding ReportTimeRange}" Margin="0,0,10,0">
@@ -890,23 +899,30 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Row="2" Style="{StaticResource CardBorderStyle}" Padding="10">
+                    <Border Grid.Row="2" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="12,8" Margin="0,0,0,8">
+                        <TextBlock Text="{Binding ReportSummaryText}" Foreground="#1E3A8A" FontSize="12.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    </Border>
+
+                    <Border Grid.Row="3" Style="{StaticResource CardBorderStyle}" Padding="10">
                         <DataGrid ItemsSource="{Binding ReportRows}" SelectedItem="{Binding SelectedReportRow}"
                                   Style="{StaticResource ModernDataGridStyle}">
                             <DataGrid.Columns>
-                                <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="60" />
+                                <DataGridTextColumn Header="Mã" Binding="{Binding Id}" Width="54" />
                                 <DataGridTextColumn Header="Họ và tên / Lớp" Binding="{Binding Name}" Width="*" />
-                                <DataGridTextColumn Header="Loại" Binding="{Binding TypeDisplay}" Width="105" />
-                                <DataGridTextColumn Header="Tổ / Khối" Binding="{Binding DeptOrGrade}" Width="140" />
-                                <DataGridTextColumn Header="Số lượt in" Binding="{Binding JobCount}" Width="90" />
-                                <DataGridTextColumn Header="Tổng số tờ" Binding="{Binding TotalSheets, StringFormat={}{0:N0}}" Width="105" />
-                                <DataGridTextColumn Header="Tổng tiền" Binding="{Binding TotalAmount, StringFormat={}{0:N0} đ}" Width="135" />
-                                <DataGridTextColumn Header="Còn nợ (đ)" Binding="{Binding DebtAmount, StringFormat={}{0:N0} đ}" Width="135" />
+                                <DataGridTextColumn Header="Loại" Binding="{Binding TypeDisplay}" Width="96" />
+                                <DataGridTextColumn Header="Tổ / Khối" Binding="{Binding DeptOrGrade}" Width="125" />
+                                <DataGridTextColumn Header="Số lượt" Binding="{Binding JobCount}" Width="72" />
+                                <DataGridTextColumn Header="Tờ A3" Binding="{Binding TotalSheetsA3, StringFormat={}{0:N0}}" Width="76" />
+                                <DataGridTextColumn Header="A4 thường" Binding="{Binding TotalSheetsA4Regular, StringFormat={}{0:N0}}" Width="88" />
+                                <DataGridTextColumn Header="A4 bìa" Binding="{Binding TotalSheetsA4Cover, StringFormat={}{0:N0}}" Width="76" />
+                                <DataGridTextColumn Header="Tổng tờ" Binding="{Binding TotalSheets, StringFormat={}{0:N0}}" Width="86" />
+                                <DataGridTextColumn Header="Tổng tiền" Binding="{Binding TotalAmount, StringFormat={}{0:N0} đ}" Width="125" />
+                                <DataGridTextColumn Header="Còn nợ (đ)" Binding="{Binding DebtAmount, StringFormat={}{0:N0} đ}" Width="125" />
                             </DataGrid.Columns>
                         </DataGrid>
                     </Border>
 
-                    <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,12,0,0">
+                    <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,12,0,0">
                         <Button Content="✅ ĐÁNH DẤU ĐÃ THU TIỀN CHO NGƯỜI ĐANG CHỌN" Command="{Binding MarkSelectedRequesterPaidCommand}"
                                 Style="{StaticResource PrimaryButtonStyle}" Height="40" FontSize="13" Padding="18,0" Margin="0,0,10,0" />
                         <Button Content="🧾 XUẤT / IN PHIẾU THU TIỀN" Command="{Binding ExportReceiptForSelectedCommand}"

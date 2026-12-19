@@ -12,7 +12,12 @@ def get_dashboard_summary() -> Dict[str, Any]:
     try:
         cur = conn.cursor()
         cur.execute("""
-            SELECT COUNT(*), COALESCE(SUM(sheets), 0), COALESCE(SUM(amount), 0)
+            SELECT COUNT(*),
+                   COALESCE(SUM(sheets), 0),
+                   COALESCE(SUM(sheets_a3), 0),
+                   COALESCE(SUM(sheets_a4_regular), 0),
+                   COALESCE(SUM(sheets_a4_cover), 0),
+                   COALESCE(SUM(amount), 0)
             FROM print_jobs
             WHERE date(created_at) = date('now', 'localtime')
               AND status NOT IN ('cancelled', 'error')
@@ -38,7 +43,10 @@ def get_dashboard_summary() -> Dict[str, Any]:
         return {
             "today_jobs": today_row[0],
             "today_sheets": today_row[1],
-            "today_amount": today_row[2],
+            "today_sheets_a3": today_row[2],
+            "today_sheets_a4_regular": today_row[3],
+            "today_sheets_a4_cover": today_row[4],
+            "today_amount": today_row[5],
             "unpaid_amount": unpaid_row[0],
             "unpaid_jobs": unpaid_row[1],
             "paid_amount": paid_row[0]
@@ -64,6 +72,9 @@ def get_report_by_requesters(time_range: str = "month") -> List[Dict[str, Any]]:
         query = f"""
             SELECT r.id, r.name, r.type, r.department, r.grade,
                    COUNT(j.id) as job_count,
+                   COALESCE(SUM(j.sheets_a3), 0) as total_sheets_a3,
+                   COALESCE(SUM(j.sheets_a4_regular), 0) as total_sheets_a4_regular,
+                   COALESCE(SUM(j.sheets_a4_cover), 0) as total_sheets_a4_cover,
                    COALESCE(SUM(j.sheets), 0) as total_sheets,
                    COALESCE(SUM(j.amount), 0) as total_amount,
                    COALESCE(SUM(CASE WHEN j.paid_status = 'paid' THEN j.amount ELSE 0 END), 0) as paid_amount,
