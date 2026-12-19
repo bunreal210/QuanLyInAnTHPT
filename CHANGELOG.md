@@ -1,91 +1,81 @@
 # Changelog
 
-All notable changes to **QuanLyInAnTHPT** (Quản lý in ấn - Trường THPT Bắc Đông Quan) are documented in this file.
+All notable changes to **QuanLyInAnTHPT** (Quản Lý In Ấn THPT) are documented in this file.
 
-The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [3.1.0] - 2026-12-19
+
+### Added
+- **A3 / Regular A4 / Cover A4 Paper Breakdown (Both .NET 8 WPF & Python PySide6):**
+  - Added pure paper classification helpers (`PaperBreakdownHelper.cs` and `app/services/paper_stats.py`) splitting every job into `sheets_a3`, `sheets_a4_regular`, and `sheets_a4_cover` based on paper size, layout mode (Standard / 2-Up / Booklet), cover mode (none, front, back, front & back, all cover), cover duplex, and media type keywords (`Thick Paper`, `Cover`, `Giấy bìa`, ...).
+  - Added `sheets_a3`, `sheets_a4_regular`, and `sheets_a4_cover` columns to `print_jobs` with automatic idempotent migration and legacy record backfill.
+  - Updated **Print History** with dedicated `Tờ A3`, `A4 thường`, `A4 bìa`, and `Tổng tờ` columns plus a live filtered summary banner (accurate across all matching valid jobs, not capped to the UI page size) and paper-size search.
+  - Updated **Reports & Billing** dashboard card, period summary banner, and requester summary table with dedicated `Tờ A3`, `A4 thường`, and `A4 bìa` columns.
+  - Upgraded **Excel Report Export** to 4 worksheets: `Nhật ký in` (28 columns), `Tổng hợp Giáo viên` (`SUMIFS` + `TỔNG CỘNG`), `Tổng hợp 42 Lớp` (exact class-name `SUMPRODUCT` + `TỔNG CỘNG`), and a new **`Tổng hợp theo loại giấy`** sheet (sheet counts, percentages, estimated 500-sheet reams, and group breakdown).
+  - Upgraded **PDF Payment Receipts** (QuestPDF & PyMuPDF) to a 10-column table showing `A3`, `A4 thường`, `A4 bìa`, `Tổng tờ`, and a paper breakdown summary line above the amount-in-words line.
+  - Updated **Delta Cloud Sync** and legacy JSON cloud sync to preserve and backfill paper breakdown fields for events from older versions.
+  - Added comprehensive automated test suites (`PaperBreakdownTests.cs` and `tests/test_paper_breakdown.py`).
+- **Repository Professionalism & CI:**
+  - Added GitHub Actions CI workflow (`.github/workflows/ci.yml`) running both .NET 8 xUnit tests and Python PySide6 offscreen tests on Windows.
+  - Added MIT `LICENSE`, `CONTRIBUTING.md`, Issue templates, and Pull Request template.
+  - Refreshed `README.md` with badges, architecture overview, and developer quick-start guide.
+
+### Changed
+- Aligned Python `printer.py` cover printing (`cover_mode == 2`) to print front and back covers single-sided so physical sheet counts match the A4 cover breakdown.
+- Hardened `.gitignore` and `.gitattributes` to stop tracking runtime SQLite databases, generated PDFs, and release installers inside Git.
+- Updated Windows Inno Setup metadata (`installer_csharp.iss`) with GitHub repository URLs, lowest-privilege install mode, and `x64compatible` flag.
+
+---
+
+## [3.0.0] - 2026-12-16
+
+### Added
+- Rewrote the primary Windows desktop application in **C# (.NET 8 + WPF)** (`QuanLyInAn.Win/`) with CommunityToolkit.Mvvm and WPF-UI.
+- Added direct Office COM printing pool for Word, Excel, and PowerPoint with automatic PDF conversion fallback for 2-Up, Booklet, and split-cover jobs.
+- Added event-based **Delta Cloud Sync** (`DeltaSyncService`) for conflict-free multi-PC sync over Google Drive or OneDrive.
+- Added deep Windows Driver `DEVMODE` customization (`WinDriverService`), native Printing Preferences synchronization, and dynamic quick-preset creation/deletion with persistent deletion.
+- Preserved 100% SQLite backward compatibility with existing v1.x/v2.x databases.
 
 ---
 
 ## [2.0.0] - 2026-12-15
 
 ### Added
-- **Deep Windows Printer Driver Customization (`win_driver.py`):**
-  - Real-time hardware & driver capability discovery via Win32 `DeviceCapabilitiesW` and `GetPrinter` per installed printer (real Paper Sizes + codes, Paper Trays/Bins + codes, Media Types, DPI Resolutions, Duplex/Color/Staple/Collate/MaxCopies, live status).
-  - Full binary `DEVMODEW` management preserving 100% of vendor `dmDriverExtra` private data (Ricoh, Konica Minolta, Canon, HP, etc.) across UI overrides and SQLite presets (`devmode_b64`).
-  - 1-click native Windows **Printing Preferences** modal (`DocumentPropertiesW`) directly from the main screen and `PrintConfigDialog`, automatically syncing selected options back to UI & cost calculation.
-  - **Native Windows GDI PDF Print Engine (`print_pdf_via_gdi`):** Prints directly via `CreateDCW` + `StartDocW` + `StretchDIBits` with full validated `DEVMODE`, enforcing Finisher/Stapler/Punch/Fold/Trays/Media/DPI/Hardware-Copies, plus optional native Windows `PrintDlgW` (`Ctrl+P`) workflow and SumatraPDF fallback.
-- **UI & Operational Enhancements:**
-  - Live Driver Status strip, Media Type, Driver DPI, Orientation, Scale Mode (`fit`/`shrink`/`actual`/`custom`), Collate, Cancel Batch Print button, Browse buttons & Print Engine settings in Tab 6, Delete Teacher action, `"Toàn bộ"` filter in Reports, and multi-page Unicode PDF receipts.
+- Deep Windows printer driver customization (`win_driver.py`) via Win32 `DeviceCapabilitiesW` and `DocumentPropertiesW` preserving full vendor `dmDriverExtra`.
+- Native Windows GDI PDF print engine (`print_pdf_via_gdi`) enforcing Finisher/Stapler/Trays/Media/DPI/Copies.
+- Multi-page Unicode PDF receipts, live driver status strip, orientation/scale/collate controls, and batch print cancellation.
 
 ### Fixed
-- Fixed `save_general_settings()` `AttributeError` (`cb_cfg_unit`), lazy-tab `AttributeError` in `cancel_history_job()` / `mark_selected_requester_paid()`, stale requester cache on class student count updates, `on_recent_clicked()` missing entries, and `reprint_history_job()` missing config restoration.
-- Fixed `build_sumatra_print_settings()` `"nocolla"` typo -> `"nocollate"`, Ricoh/Konica tray bincode resolution, `parse_page_ranges_strict()` validation, EXIF-aware image-to-PDF conversion, Vietnamese `number_to_vietnamese_words()` formatting & Unicode TTF receipt pagination, Excel `SUMPRODUCT` exact class matching & `cancelled`/`error` exclusion, Cloud Sync natural-key requester mapping & status sync, and thread-safe Excel export locking.
+- Fixed settings save crash, lazy-tab attribute errors, stale requester cache, SumatraPDF `nocollate` typo, exact class matching in Excel `SUMPRODUCT`, and cloud sync requester mapping.
 
 ---
 
 ## [1.3.0] - 2026-11-29
 
 ### Added
-- **5-Tab Print Configuration Dialog (`PrintConfigDialog`):** Dedicated settings modal mirroring Windows Printing Preferences without spawning any native Windows pop-up dialogs:
-  1. **Paper Size & Scaling:** Auto-detect source PDF size (A4, A3, A5, Letter) + target paper selection + vector Fit-to-Paper scaling.
-  2. **Color & Duplex:** Full Color vs. Monochrome; Single-sided, Duplex Long-edge, and Duplex Short-edge.
-  3. **Layout & Booklet:** Standard, 2-Up (2 pages per sheet with cut guide), and Booklet imposition.
-  4. **Stapling Finisher:** None, 1-Staple (Top-Left), 2-Staple (Left-Edge), and Saddle Stitch.
-  5. **Paper Trays & Tray 2 Cover:** Dynamic driver bincode detection (`DeviceCapabilities`) + automatic cover/body PDF splitting to print covers from Tray 2 and body from main tray.
-- **Preset Management & Quick Chips:** Full CRUD for saving, updating, deleting, and 1-click applying print configuration presets in SQLite (`presets` table), plus quick-preset chips directly on the main screen.
-- **3-Tier Silent Print Fallback:** Automatic fallback from full SumatraPDF `-print-settings` -> minimal SumatraPDF `-print-to` -> Windows `ShellExecute` (`printto`) to guarantee job delivery.
-- **Physical Printer Auto-Priority:** Automatically prioritizes physical photocopiers/printers (RICOH, KONICA MINOLTA, Canon, HP, Brother, Epson) over virtual PDF printers like `Microsoft Print to PDF` at startup.
-- **`CHANGELOG.md` & SemVer Versioning:** Standardized release versioning (`1.3.0`) across `version_info.txt`, `installer.iss`, `README.md`, and the About section.
-
-### Changed
-- **Startup & UI Performance Optimization (~2x faster startup):**
-  - Implemented lazy UI building for secondary tabs (`Lịch sử in`, `Báo cáo & Thu tiền`, `Cấu hình Bảng giá`, `Đồng bộ 2 máy`, `Cài đặt & Danh mục`) so only Tab 0 is constructed on launch.
-  - Lazy-loaded heavy modules (`openpyxl`, `cloud_sync`, `receipt`, `backup`) on demand and removed unused `fitz` / `QtPrintSupport` top-level imports.
-  - Applied `apply_config_to_all` per-item configuration persistence for queue batch printing.
-
-### Removed
-- Removed all Windows native print dialog buttons and calls (`btn_print_windows`, `execute_windows_dialog_print`, `open_printer_preferences_dialog` triggers).
-
-### Fixed
-- Fixed `ValueError: document closed` in `scale_pdf_to_target_paper()` caused by reading `len(src_doc)` after closing `src_doc`.
-- Fixed `NameError: name 'logger' is not defined` in `MainWindow._process_job()` and missing top-level `find_or_extract_sumatra` import in `execute_batch_print_all()`.
+- 5-tab Print Configuration Dialog (`PrintConfigDialog`), SQLite preset management with quick chips, 3-tier silent print fallback, and physical printer auto-priority.
+- Lazy UI tab construction and lazy imports for ~2x faster startup.
 
 ---
 
 ## [1.2.0] - 2026-11-27
 
 ### Added
-- **Windows Setup Installer (`QuanLyInAn_Setup`):** Added Inno Setup script (`installer.iss`), `version_info.txt`, `scripts/build_exe.py`, and `scripts/build_installer.py` with LZMA2 Ultra compression, Desktop/Start Menu shortcuts, and author metadata.
-- **Windows Print Dialog Property Sync:** Added automatic synchronization of print settings from the Windows print dialog back to the app for cost calculation and Excel logging.
-
-### Fixed
-- Fixed Windows `Program Files` write-permission errors by migrating runtime database, logs, and backups to `%LOCALAPPDATA%\QuanLyInAn` when installed in protected directories.
-- Fixed Windows print dialog button accidentally triggering silent print instead of opening the dialog, and brought the dialog window to foreground.
-- Fixed timestamp formatting and actual settings extraction for cost calculation.
+- Windows Setup Installer (`installer.iss`), PyInstaller build scripts, and automatic `%LOCALAPPDATA%\QuanLyInAn` migration when installed in protected directories.
 
 ---
 
 ## [1.1.0] - 2026-11-23
 
 ### Added
-- **Dual Print Modes & Office Direct Printing:** Added Windows Print Dialog mode supporting direct Office COM & SumatraPDF dialog, alongside silent printing.
-- **Performance, UI & Operations Upgrade:**
-  - Enforced consistent **Fusion Light Theme** regardless of Windows Dark Mode, with improved table heights and spacing.
-  - Added **Batch Print** (`BatchPrintWorker`) for printing all queued files sequentially.
-  - Added **PDF Payment Receipt Generator** (`receipt.py`) and **1-Click Database Backup/Restore** (`backup.py`).
-  - Added **Preview Thumbnail Caching** and lazy data loading for history/reports tabs.
-
-### Fixed
-- Hardened `SumatraPDF.exe` path resolution with PyInstaller `_internal` lookup and automatic cleanup of stale `_MEI` temp paths in settings.
-- Restored missing `update_print_job_status()` in `app/db/models.py`.
+- Dual print modes, Fusion Light Theme enforcement, Batch Print worker, PDF payment receipts, 1-click SQLite backup/restore, and preview thumbnail caching.
 
 ---
 
 ## [1.0.0] - 2026-11-23
 
 ### Added
-- Initial release of **School Print Manager (`QuanLyInAnTHPT`)**:
-  - Drag-and-drop file queue with automatic Word/Excel/Image-to-PDF conversion and page counting.
-  - SQLite database schema for requesters (teachers & 42 classes), printers, price rules, presets, and print job history.
-  - Organized file archival (`DeDaIn/<Type>/<Name>/<Date>/`) and `SUMIFS`-powered Excel summary export (`excel_sync.py`).
-  - Two-way Cloud Sync (`cloud_sync.py`) for multi-machine school print rooms.
+- Initial release of **School Print Manager (`QuanLyInAnTHPT`)** with drag-and-drop queue, Office/Image-to-PDF conversion, SQLite storage, 42 classes & teacher management, organized archival, Excel summary sync, and cloud sync.

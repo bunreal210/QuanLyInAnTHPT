@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  dotnet-tests:
+    name: .NET 8 Build & Test
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore QuanLyInAn.Win/QuanLyInAn.sln
+
+      - name: Build solution (Release)
+        run: dotnet build QuanLyInAn.Win/QuanLyInAn.sln --configuration Release --no-restore
+
+      - name: Run xUnit tests
+        run: dotnet test QuanLyInAn.Win/QuanLyInAn.sln --configuration Release --no-build --verbosity normal
+
+  python-tests:
+    name: Python (PySide6) Tests
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run unit tests (offscreen Qt)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: python -m unittest discover -s tests -v

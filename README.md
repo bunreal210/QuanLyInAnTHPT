@@ -1,173 +1,133 @@
-# 🖨️ PHẦN MỀM QUẢN LÝ IN ẤN
+# 🖨️ Quản Lý In Ấn THPT (School Print Manager)
 
-> **Giải pháp tối ưu hóa quy trình in ấn tại trường học:** Chỉ với 1 thao tác kéo thả file và bấm in, hệ thống tự động lưu bản sao khoa học, tính tiền, ghi nhật ký và đồng bộ vào file Excel tổng hợp phục vụ đối soát, thu tiền cuối kỳ.
+> **Giải pháp quản lý phòng in trường học chuyên nghiệp trên Windows** — Kéo thả tài liệu, in trực tiếp Office/PDF/Ảnh qua Driver gốc, tự động phân loại **số tờ A3 / A4 thường / A4 bìa**, tính tiền, xuất báo cáo Excel 4 sheet, lập phiếu thu PDF và đồng bộ đa máy theo thời gian thực.
 
-- **Tác giả:** Phạm Công Vinh
-- **Chức vụ:** Bí thư chi đoàn 11A5, Chủ tịch CLB Nghiên cứu Khoa học, STEM và Robotics
-- **Đơn vị:** Trường THPT Bắc Đông Quan
-- **Bản quyền:** © 2026 Phạm Công Vinh - Trường THPT Bắc Đông Quan. All rights reserved.
-
-[![GitHub release](https://img.shields.io/github/v/release/bunreal210/QuanLyInAnTHPT?color=blue&label=B%E1%BA%A3n%20ph%C3%A1t%20h%C3%A0nh)](https://github.com/bunreal210/QuanLyInAnTHPT/releases/tag/v1.3.0)
-[![Platform](https://img.shields.io/badge/N%E1%BB%81n%20t%E1%BA%A3ng-Windows%2010%20%2F%2011-0078D6?logo=windows)](https://github.com/bunreal210/QuanLyInAnTHPT)
+[![Latest Release](https://img.shields.io/github/v/release/bunreal210/QuanLyInAnTHPT?color=2563eb&label=Release)](https://github.com/bunreal210/QuanLyInAnTHPT/releases/latest)
+[![CI](https://github.com/bunreal210/QuanLyInAnTHPT/actions/workflows/ci.yml/badge.svg)](https://github.com/bunreal210/QuanLyInAnTHPT/actions/workflows/ci.yml)
+[![.NET 8 WPF](https://img.shields.io/badge/.NET-8.0%20WPF-512BD4?logo=dotnet)](https://dotnet.microsoft.com/)
 [![Python](https://img.shields.io/badge/Python-3.11+-3776AB?logo=python)](https://python.org)
+[![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011%20x64-0078D6?logo=windows)](https://github.com/bunreal210/QuanLyInAnTHPT)
+[![License: MIT](https://img.shields.io/badge/License-MIT-16a34a.svg)](LICENSE)
 
 ---
 
-## 🎯 Bối cảnh & Mục tiêu
+## 📦 Tải về & Cài đặt (Phiên bản v3.1.0)
 
-Tại các trường THPT, giáo viên kiêm phụ trách in ấn mỗi ngày nhận hàng chục đến hàng trăm file đề thi, tài liệu từ đồng nghiệp và học sinh gửi qua Zalo hoặc USB. Việc ghi sổ tay hoặc nhập thủ công vào Google Sheets cuối ngày rất dễ gây nhầm lẫn, mất file hoặc thất thoát chi phí in ấn.
+Tải bản phát hành mới nhất tại **[GitHub Releases](https://github.com/bunreal210/QuanLyInAnTHPT/releases/latest)**:
 
-**Ứng dụng ra đời để giải quyết bài toán trên theo quy trình 1 chạm:**
-1. **Kéo thả file** vào ứng dụng $\rightarrow$ Tự động chuyển đổi sang PDF và đếm số trang chuẩn xác.
-2. **Chọn người in** (gõ tên tìm kiếm không dấu hoặc chọn lớp) $\rightarrow$ Tự động gợi ý số bản in bằng đúng **sĩ số học sinh** của lớp.
-3. **Cấu hình in:** Khổ giấy (A4, A3), số bản, 1 mặt, 2 mặt hoặc **in Booklet (sách gập đôi)**, màu hoặc đen trắng.
-4. **Bấm IN:** Ứng dụng đồng thời:
-   - 🖨️ Gửi lệnh in ngầm tới máy in (hỗ trợ driver RICOH, Konica Minolta, Canon...).
-   - 📁 Lưu trữ bản sao file gốc và PDF vào thư mục tổ chức theo tên giáo viên/lớp và ngày in.
-   - 📝 Ghi sổ nhật ký vào CSDL SQLite và cập nhật file Excel tổng hợp có công thức `SUMIFS`.
-   - 💰 Cuối kỳ mở báo cáo là có ngay bảng công nợ từng giáo viên và 42 lớp để thu tiền.
+| Gói cài đặt | Mô tả |
+| :--- | :--- |
+| **`QuanLyInAn_Setup_v3.1.0.exe`** *(Khuyên dùng)* | Trình cài đặt hoàn chỉnh cho Windows 10/11 (x64), tự tạo lối tắt Desktop & Start Menu, tích hợp gỡ cài đặt sạch sẽ, **không cần cài thêm .NET hay Python**. |
+| **`QuanLyInAn_Windows_Portable_v3.1.0.zip`** | Bản Portable giải nén chạy ngay, tiện sao chép vào USB dùng trên nhiều máy. |
+
+> [!NOTE]
+> Từ phiên bản **v3.0.0+**, ứng dụng chính được viết lại hoàn toàn bằng **C# (.NET 8 + WPF)** (`QuanLyInAn.Win/`) cho tốc độ khởi động tức thì, tương thích sâu với Driver máy photocopy và đồng bộ đa máy bằng sự kiện. Phiên bản **Python (PySide6)** (`app/`) vẫn được duy trì đầy đủ tính năng phân loại giấy mới nhất để đối chiếu và phát triển chéo.
 
 ---
 
-## 🚀 Tải về và Cài đặt
+## ✨ Tính năng nổi bật
 
-Người dùng có thể lựa chọn 1 trong các hình thức phù hợp:
+### 1. 📊 Phân loại rõ số tờ **A3**, **A4 thường** và **A4 bìa** *(Mới ở v3.1.0)*
+- Tự động tách riêng số tờ theo **3 nhóm giấy**: `Tờ A3`, `Tờ A4 thường`, `Tờ A4 bìa` dựa trên khổ giấy, chế độ tách bìa (`Bìa trước`, `Bìa sau`, `Bìa trước & sau`, `Toàn bộ bìa`) và chất liệu giấy (`Thick Paper`, `Giấy bìa`, ...).
+- **Lịch sử in:** Bổ sung 3 cột `Tờ A3`, `A4 thường`, `A4 bìa` + `Tổng tờ` cùng thanh tổng hợp số liệu theo đúng bộ lọc hiện tại (không bị giới hạn bởi số dòng hiển thị).
+- **Báo cáo & Thu tiền:** Thẻ **Hôm nay**, thanh tổng hợp kỳ báo cáo và bảng công nợ từng giáo viên/lớp đều hiển thị rõ số tờ A3 / A4 thường / A4 bìa.
+- **Xuất Excel 4 sheet (`TongHopInAn.xlsx`):**
+  1. `Nhật ký in` (28 cột, kèm `Tờ A3`, `Tờ A4 thường`, `Tờ A4 bìa`, `Chế độ bìa`).
+  2. `Tổng hợp Giáo viên` (công thức `SUMIFS` động + dòng `TỔNG CỘNG`).
+  3. `Tổng hợp 42 Lớp` (công thức `SUMPRODUCT` khớp chính xác tên lớp, không cộng nhầm `10A1` vào `10A10` + dòng `TỔNG CỘNG`).
+  4. `Tổng hợp theo loại giấy` (số tờ, tỷ lệ `%`, số ram ước tính 500 tờ/ram và phân bổ theo Giáo viên / Lớp / Khác).
+- **Phiếu thu PDF:** Bảng kê 10 cột có sẵn `A3`, `A4 thường`, `A4 bìa`, `Tổng tờ` và dòng tổng kết chi tiết giấy in trước dòng tiền viết bằng chữ.
+- **Tự động migration & backfill:** Dữ liệu cũ từ v1.x/v2.x/v3.0.x được tự động phân loại lại an toàn khi mở ứng dụng.
 
-👉 **[Tải phần mềm tại mục GitHub Releases (v1.3.0)](https://github.com/bunreal210/QuanLyInAnTHPT/releases/tag/v1.3.0)**
+### 2. ⚡ Hàng đợi đa file & In trực tiếp siêu tốc
+- Kéo thả hàng loạt file Word (`.docx`, `.doc`), Excel (`.xlsx`, `.xls`), PowerPoint (`.pptx`, `.ppt`), PDF và Ảnh (`.jpg`, `.png`, `.bmp`).
+- In trực tiếp qua Office COM Pool hoặc động cơ **Windows GDI Native (Full DEVMODE)** hỗ trợ dập ghim, đục lỗ, Finisher, khay giấy bìa Khay 2 của Ricoh, Konica Minolta, Canon, HP, Brother...
+- Tự động ghép **2-Up (2 trang/mặt)** và **Booklet (sách gập đôi)** kèm bù trang trắng.
 
-- 🌟 **`QuanLyInAn_Setup_v1.3.0.exe` (Khuyên dùng):** Trình cài đặt hoàn chỉnh tiêu chuẩn Windows (Setup Wizard).
-  - Tự động tạo biểu tượng ngoài màn hình Desktop và trong Start Menu.
-  - Tích hợp trình gỡ cài đặt sạch sẽ (Uninstaller) trong Windows Settings / Control Panel.
-  - Tối ưu dung lượng tải về (~108 MB với nén LZMA2 Ultra), giải nén chạy tức thì < 1 giây, không bị giật lag hay giải nén tạm.
-- **`QuanLyInAn_SingleFile.exe`**: Đúng 1 file duy nhất, tải về nhấp đúp là chạy ngay (thích hợp copy vào USB mang đi máy khác dùng tạm).
-- **`QuanLyInAn_Windows_Portable.zip`**: Bản nén Portable trọn gói, giải nén ra nhấp đúp file chạy để mở siêu tốc dưới 1 giây.
+### 3. 🎛️ Mẫu in nhanh (Quick Presets) & Tùy biến Driver gốc
+- Mở trực tiếp hộp thoại **Printing Preferences** của hãng và lưu toàn bộ cấu hình nhị phân `DEVMODE` (bao gồm dữ liệu Finisher/Staple/Punch riêng của từng hãng) vào Preset 1 chạm.
+- Thêm/xóa linh hoạt các mẫu in nhanh ngay trên màn hình chính.
+
+### 4. 🏫 Quản lý 42 Lớp, Giáo viên & Bảng giá
+- Nhập danh sách lớp và giáo viên từ Excel kèm file mẫu chuẩn; tự động điền **sĩ số học sinh** làm số bản in khi chọn lớp.
+- Tìm kiếm không dấu siêu tốc (gõ `lan` tìm ngay `Nguyễn Thị Lan`).
+- Hỗ trợ tính tiền linh hoạt theo **tờ giấy (`sheet`)** hoặc **mặt in (`page`)**, sửa tay thành tiền và đánh dấu miễn phí việc chung.
+
+### 5. ☁️ Đồng bộ đa máy tính (Delta Cloud Sync)
+- Trỏ chung một thư mục **Google Drive** hoặc **OneDrive** trên nhiều máy Windows để tự động đồng bộ sự kiện in mới, trạng thái thanh toán, danh sách giáo viên/lớp và bảng giá theo thời gian thực mà không cần mạng LAN hay xung đột SQLite.
+
+### 6. 💾 Lưu trữ khoa học & Sao lưu 1 chạm
+- Tự động lưu bản sao file gốc & PDF vào `DeDaIn/<Loai>/<Ten>/<Ngay>/`.
+- Sao lưu & khôi phục CSDL SQLite `.bak` an toàn ngay trong ứng dụng.
 
 ---
 
-## ✨ Các chức năng chính
+## 🏗️ Cấu trúc dự án
 
-### 1. 🖨️ Hàng đợi in ấn & Kéo thả đa file
-- Kéo thả nhiều file cùng lúc: Word (`.docx`, `.doc`), Excel (`.xlsx`, `.xls`), PowerPoint (`.pptx`, `.ppt`), PDF, Ảnh (`.jpg`, `.png`, `.bmp`...).
-- Khung xem trước trực quan từng trang trước khi in.
-- Tìm kiếm người yêu cầu thông minh không dấu (*ví dụ gõ `lan` sẽ tìm thấy `Nguyễn Thị Lan`*).
-- Ghi nhớ 3 người in gần nhất để chọn nhanh bằng 1 click.
-- Tự động tính số tờ thực tế và thành tiền; hỗ trợ sửa tay hoặc tích chọn *"Miễn phí (Việc chung trường)"*.
-- Nút **"Lưu không in (Ghi sổ thủ công)"** khi bản in đã thực hiện bằng cách khác.
-
-### 2. 📖 Hai chế độ in linh hoạt & In Booklet (Sách gập đôi)
-- **Chế độ 1 - In nhanh tự động (`🖨️ IN NHANH TỰ ĐỘNG`):** In ngầm 1 chạm không cần mở cửa sổ phụ, tự động áp dụng cấu hình phần mềm (số bản, 2 mặt, màu/đen trắng, khổ giấy) và trừ tiền vào sổ Excel tức thì.
-- **Chế độ 2 - Mở cửa sổ in Windows (`🖥️ MỞ CỬA SỔ IN WINDOWS`):** Mở trực tiếp hộp thoại in gốc quen thuộc của Windows / Microsoft Word / Excel. Người dùng có thể bấm vào *Properties/Preferences* để vào thẳng driver máy in (Ricoh, Canon, HP...) chọn khay giấy, giấy dày, tùy chọn máy in nâng cao như bình thường.
-- **Chức năng In Booklet chuẩn:** Tự bù trang trắng để chia hết cho 4, tự ghép trang theo thuật toán Saddle-Stitch Imposition (ghép 2 trang A4 lên 1 mặt A3 hoặc 2 trang A5 lên 1 mặt A4). Lệnh in gửi ra ở chế độ **2 mặt lật cạnh ngắn (Duplex Short)**, in xong chỉ cần gập đôi tờ giấy ở giữa là thành tập sách/đề thi chuẩn đẹp.
-- Tự động tính toán số tờ: 1 tờ giấy in được 4 trang tài liệu.
-
-### 3. 🏫 Quản lý 42 Lớp & Tự động điền Sĩ số
-- **Nhập từ file Excel:** Nút nhập danh sách lớp từ file `.xlsx` tự động nhận diện *Khối, Tên lớp, Sĩ số, Ghi chú*.
-- **Tải file mẫu Excel:** Có nút xuất file `Mau_Danh_Sach_Lop.xlsx` chuẩn.
-- **Tính năng thông minh:** Khi chọn người in là một Lớp (ví dụ *10A1 có 45 học sinh*), phần mềm **tự động điền số bản in = 45 bản**.
-
-### 4. 👨‍🏫 Quản lý Danh mục 83 Giáo viên
-- Nhập nhanh toàn bộ danh sách giáo viên của trường từ file Excel.
-- Phân loại theo tổ chuyên môn, hỗ trợ thêm/sửa/ẩn nhanh.
-
-### 5. 💲 Cấu hình Bảng giá tiền in ấn
-- Màn hình cấu hình bảng giá trực quan: Đơn giá theo Khổ giấy (A4, A3), Mặt in (1 mặt, 2 mặt), Màu sắc, Máy in áp dụng.
-- Nhấp chọn dòng để sửa đơn giá trực tiếp; có nút khôi phục bảng giá chuẩn.
-- Tùy chọn cách tính tiền linh hoạt: Theo *"Tờ giấy thực tế (sheet)"* hoặc theo *"Mặt in (page)"*.
-
-### 6. 📁 Lưu trữ bản sao khoa học (Mục 5.4)
-Tự động lưu trữ theo cấu trúc:
+```text
+QuanLyInAnTHPT/
+├── QuanLyInAn.Win/                # Ứng dụng chính C# (.NET 8 + WPF) — v3.x
+│   ├── QuanLyInAn.Core/           # Models, SQLite/Dapper, PaperBreakdown, Pricing, Reports, Excel, PDF, DeltaSync, WinDriver
+│   ├── QuanLyInAn.Wpf/            # Giao diện WPF (MVVM với CommunityToolkit.Mvvm & WPF-UI)
+│   ├── QuanLyInAn.Tests/          # Kiểm thử tự động xUnit
+│   ├── QuanLyInAn.sln             # Solution .NET 8
+│   ├── publish.ps1                # Script publish self-contained win-x64
+│   └── installer_csharp.iss       # Script Inno Setup cho bản v3.x
+├── app/                           # Phiên bản Python (PySide6) — v2.x
+│   ├── db/                        # SQLite WAL, schema.sql & models
+│   ├── services/                  # paper_stats, pricing, printer, win_driver, excel_sync, receipt, reports, cloud_sync
+│   ├── ui/                        # Giao diện PySide6
+│   └── resources/                 # Icon ứng dụng
+├── tests/                         # Kiểm thử tự động Python (unittest)
+├── scripts/                       # Script đóng gói PyInstaller / Inno Setup
+├── .github/                       # GitHub Actions CI, Issue & PR Templates
+├── CHANGELOG.md                   # Lịch sử phiên bản (Keep a Changelog)
+├── CONTRIBUTING.md                # Hướng dẫn đóng góp
+└── LICENSE                        # Giấy phép MIT
 ```
-D:\DeDaIn\
-  ├── GiaoVien\
-  │   └── Nguyen Thi Lan\
-  │       └── 2026-11-23\
-  │           ├── 0815_De kiem tra Sinh 10_45ban.docx
-  │           └── 0815_De kiem tra Sinh 10_45ban.pdf
-  └── Lop\
-      └── 10A2\
-          └── 2026-11-23\
-              └── 0930_Phieu hoc tap_44ban.pdf
-```
-- Tự động chuẩn hóa tên file bỏ ký tự cấm, chống trùng lặp, chống lỗi đường dẫn quá 260 ký tự.
-
-### 7. 📊 Báo cáo, Thu tiền, Xuất Phiếu thu & Cập nhật Excel
-- Dashboard thống kê nhanh hôm nay (số lượt, số tờ, tổng tiền) và tổng nợ chưa thu.
-- Bảng công nợ theo từng giáo viên và 42 lớp; nút **"Đánh dấu đã thu tiền cho người này"**.
-- **🧾 Xuất / In Phiếu thu tiền in ấn chuẩn THPT:** Tự động tạo file PDF Phiếu thu có quốc hiệu tiêu ngữ, chi tiết số tờ, thành tiền, số tiền viết bằng chữ tiếng Việt và khung ký tên 3 bên (Người nộp, Người lập, Thủ quỹ/Phụ trách in).
-- Tự động tạo và cập nhật file Excel `TongHopInAn.xlsx` gồm 3 sheet có công thức `SUMIFS` đối chiếu.
-- Cơ chế chống khóa file: Nếu file Excel đang mở, phần mềm tự đưa vào hàng đợi đồng bộ khi đóng file.
-
-### 8. ⚡ Tối ưu hiệu năng, In hàng loạt & Xem trước nâng cao
-- **🚀 In toàn bộ hàng đợi (Batch Print):** Nút in tự động liên tiếp tất cả file trong hàng đợi, tự động lưu trữ, tính tiền và đồng bộ Excel với thanh tiến trình % và âm thanh thông báo khi hoàn thành.
-- **⚡ Bộ đệm hình ảnh xem trước (Preview Cache):** Lưu trữ trang trong RAM giúp chuyển trang tức thì (0ms), không độ trễ.
-- **🔍 Phóng to / Thu nhỏ & Xem lớn (Fullscreen Preview):** Dễ dàng phóng to kiểm tra công thức toán, hình vẽ, sơ đồ trước khi gửi in.
-- **💾 Sao lưu & Khôi phục CSDL 1 chạm:** Sao lưu toàn bộ dữ liệu ra file `.bak` an toàn hoặc khôi phục khi chuyển máy.
-
-### 9. ☁️ Đồng bộ 2 máy tính ở xa (Không cần mạng LAN)
-- Thầy/cô có thể dùng 1 máy ở trường và 1 máy ở nhà.
-- Chỉ cần trỏ chung vào một thư mục trên **Google Drive** hoặc **OneDrive**, bấm nút **"Đồng bộ 2 chiều ngay"** là toàn bộ nhật ký in ấn giữa 2 máy sẽ tự động gộp lại mà không sợ xung đột file.
 
 ---
 
-## 💻 Dành cho Lập trình viên & Chạy từ mã nguồn
+## 💻 Dành cho Lập trình viên
 
-### Yêu cầu môi trường
-- Hệ điều hành: Windows 10 / 11
-- Python: 3.11 trở lên
+### Yêu cầu
+- Windows 10 / 11 (x64)
+- [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (cho bản chính WPF)
+- [Python 3.11+](https://www.python.org/downloads/) (cho bản PySide6)
+- [Inno Setup 6](https://jrsoftware.org/isinfo.php) (tùy chọn, dùng để đóng gói bộ cài `.exe`)
 
-### Cài đặt & Khởi động
-```bash
-# 1. Clone repository
-git clone https://github.com/bunreal210/QuanLyInAnTHPT.git
-cd QuanLyInAnTHPT
+### Chạy & Kiểm thử bản C# (.NET 8 WPF)
+```powershell
+dotnet restore QuanLyInAn.Win\QuanLyInAn.sln
+dotnet test QuanLyInAn.Win\QuanLyInAn.sln -c Release
+dotnet run --project QuanLyInAn.Win\QuanLyInAn.Wpf\QuanLyInAn.Wpf.csproj
+```
 
-# 2. Cài đặt các thư viện cần thiết
+### Đóng gói bộ cài Windows (`.exe` & Portable `.zip`)
+```powershell
+powershell -ExecutionPolicy Bypass -File QuanLyInAn.Win\publish.ps1
+iscc QuanLyInAn.Win\installer_csharp.iss
+```
+
+### Chạy & Kiểm thử bản Python (PySide6)
+```powershell
 pip install -r requirements.txt
-
-# 3. Khởi chạy ứng dụng
+$env:QT_QPA_PLATFORM = "offscreen"
+python -m unittest discover -s tests -v
 python run.py
 ```
 
-### Chạy kiểm thử tự động
-```bash
-python tests/test_full_workflow.py
-```
+---
+
+## 🤝 Đóng góp & Báo lỗi
+
+Rất hoan nghênh mọi đóng góp cải tiến phần mềm! Vui lòng xem [CONTRIBUTING.md](CONTRIBUTING.md) để biết quy ước commit (Conventional Commits) và quy trình Pull Request. Nếu gặp lỗi hoặc có đề xuất tính năng mới, hãy mở issue tại [GitHub Issues](https://github.com/bunreal210/QuanLyInAnTHPT/issues).
 
 ---
 
-## 📂 Cấu trúc thư mục dự án
+## 📝 Tác giả & Giấy phép
 
-```
-QuanLyInAnTHPT/
-  ├── app/
-  │   ├── main.py              # Điểm vào ứng dụng
-  │   ├── db/                  # Kết nối SQLite WAL, models & schema.sql
-  │   ├── services/
-  │   │   ├── booklet.py       # Thuật toán dàn trang in Booklet
-  │   │   ├── converter.py     # Chuyển Word, Excel, PPT, Ảnh sang PDF
-  │   │   ├── printer.py       # Quét máy in, gửi lệnh in ngầm SumatraPDF
-  │   │   ├── pricing.py       # Logic tính số tờ và thành tiền
-  │   │   ├── storage.py       # Quản lý lưu trữ bản sao thư mục
-  │   │   ├── excel_sync.py    # Ghi và cập nhật file Excel tổng hợp
-  │   │   ├── cloud_sync.py    # Đồng bộ 2 máy qua Google Drive/OneDrive
-  │   │   └── reports.py       # Báo cáo thống kê và thu nợ
-  │   └── ui/
-  │       ├── main_window.py   # Toàn bộ giao diện chính PySide6
-  │       └── test_printer_window.py # Màn hình in thử nghiệm
-  ├── data/                    # Nơi lưu database cục bộ SQLite
-  ├── tools/                   # Chứa SumatraPDF.exe portable
-  ├── tests/                   # Bộ kiểm thử tự động
-  ├── run.py                   # Script khởi động chuẩn
-  ├── requirements.txt         # Danh sách thư viện Python
-  └── README.md                # Tài liệu hướng dẫn sử dụng
-```
-
----
-
-## 📝 Bản quyền & Tác giả
-- **Tên phần mềm:** Quản lý in ấn
-- **Tác giả:** Phạm Công Vinh
-- **Chức vụ:** Bí thư chi đoàn 11A5, Chủ tịch CLB Nghiên cứu Khoa học, STEM và Robotics
-- **Đơn vị công tác:** Trường THPT Bắc Đông Quan
-- **Bản quyền:** © 2026 Phạm Công Vinh - Trường THPT Bắc Đông Quan. All rights reserved.
-Phần mềm phát triển phục vụ công tác in ấn trong ngành giáo dục. Mọi cá nhân, nhà trường đều có thể sử dụng và đóng góp phát triển miễn phí!
+- **Tác giả:** Phạm Công Vinh (`bunreal210`)
+- **Đơn vị:** Trường THPT Bắc Đông Quan
+- **Vai trò:** Bí thư chi đoàn 11A5, Chủ tịch CLB Nghiên cứu Khoa học, STEM và Robotics
+- **Giấy phép:** Phát hành theo giấy phép [MIT License](LICENSE) — © 2026 Phạm Công Vinh.
