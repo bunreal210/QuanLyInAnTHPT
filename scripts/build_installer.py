@@ -73,7 +73,7 @@ def build_installer():
         print("\n[LOI] Bien dich trinh cai dat that bai!")
         return False
 
-    installer_file = os.path.join(release_dir, "QuanLyInAn_Setup_v2.0.0.exe")
+    installer_file = os.path.join(release_dir, "QuanLyInAn_Setup_v3.1.0.exe")
     if os.path.isfile(installer_file):
         size_mb = os.path.getsize(installer_file) / (1024 * 1024)
         print("\n" + "=" * 60)

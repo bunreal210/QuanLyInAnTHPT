@@ -1,6 +1,6 @@
 ; Inno Setup Script cho Phien ban Windows Native (.NET 8 + WPF)
 #define MyAppName "Quản Lý In Ấn THPT"
-#define MyAppVersion "3.0.0"
+#define MyAppVersion "3.1.0"
 #define MyAppPublisher "Phạm Công Vinh - Trường THPT Bắc Đông Quan"
 #define MyAppExeName "QuanLyInAn.exe"
 
@@ -8,7 +8,11 @@
 AppId={{8F9C3E2A-4B1D-4E7A-9C35-2B4A6D8E1F02}
 AppName={#MyAppName}
 AppVersion={#MyAppVersion}
+AppVerName={#MyAppName} v{#MyAppVersion}
 AppPublisher={#MyAppPublisher}
+AppPublisherURL=https://github.com/bunreal210/QuanLyInAnTHPT
+AppSupportURL=https://github.com/bunreal210/QuanLyInAnTHPT/issues
+AppUpdatesURL=https://github.com/bunreal210/QuanLyInAnTHPT/releases
 DefaultDirName={autopf}\QuanLyInAnTHPT
 DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
@@ -17,6 +21,11 @@ OutputBaseFilename=QuanLyInAn_Setup_v{#MyAppVersion}
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
+PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
+ArchitecturesInstallIn64BitMode=x64compatible
+CloseApplications=force
+RestartApplications=no
 SetupIconFile=..\app\resources\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 
