@@ -1,35 +1,44 @@
-# Byte-compiled / optimized / DLL files
+# Python bytecode & caches
 __pycache__/
 *.py[cod]
 *$py.class
+.pytest_cache/
 
-# PyInstaller
+# PyInstaller & Python packaging
 build/
 dist/
 *.spec
-release/*
-!release/QuanLyInAn_Setup_v*.exe
+release/
 
 # .NET / C# build & publish outputs
 QuanLyInAn.Win/**/bin/
 QuanLyInAn.Win/**/obj/
 QuanLyInAn.Win/publish/
 *.user
+*.suo
+
+# Bundled runtime binaries & generated tool outputs
 tools/SumatraPDF.exe
 tools/*.pdf
 tools/SumatraPDF-settings.txt
 tools/sumatrapdfcache/
-*.pre_restore
+
+# Runtime SQLite databases & backups
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.bak
 data/*.pre_restore
-
-# Log files
-*.log
-app.log
-
-# Temporary data and user files
 data/temp_pdf/
 data/test_*
+*.db-wal
+*.db-shm
+*.pre_restore
 local_config.txt
+
+# Logs
+*.log
+app.log
 
 # Virtual environments
 venv/
