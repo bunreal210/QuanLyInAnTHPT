@@ -885,6 +885,8 @@ public partial class MainViewModel : ObservableObject
         UpdateDriverStatusStrip();
         UpdateConfigSummary();
         RecalculateCost();
+        if (SelectedQueueItem != null)
+            SelectedQueueItem.SavedConfig = BuildCurrentFullConfig();
         StatusMessage = $"✅ Đã cập nhật Driver Preferences: {res.Summary}";
     }
 
@@ -1398,6 +1400,8 @@ public partial class MainViewModel : ObservableObject
         UpdateDriverStatusStrip();
         UpdateConfigSummary();
         RecalculateCost();
+        if (SelectedQueueItem != null)
+            SelectedQueueItem.SavedConfig = BuildCurrentFullConfig();
 
         await ProcessJobAsync(SelectedQueueItem, mode: "silent", forceEngine: "gdi");
     }
@@ -1514,19 +1518,23 @@ public partial class MainViewModel : ObservableObject
         }
 
         int duplexForPrinter = SelectedDuplex;
+        string orientationForPrinter = Orientation;
         if (isBooklet)
         {
             string bookletOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"booklet_{Guid.NewGuid():N}.pdf");
             readyPdf = await Task.Run(() => _pdf.CreateBookletPdf(readyPdf, bookletOut, paper), ct);
-            duplexForPrinter = 2; // 2 mat lat ngan
+            duplexForPrinter = 2; // 2 mat lat canh ngan tren to giay ngang (Landscape)
+            orientationForPrinter = "landscape";
         }
         else if (is2Up)
         {
             string twoUpOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"2up_{Guid.NewGuid():N}.pdf");
             readyPdf = await Task.Run(() => _pdf.Create2UpPdf(readyPdf, twoUpOut, paper), ct);
+            orientationForPrinter = "landscape";
         }
-        else if (FitToPaper && mode != "save_only")
+        else if (!string.Equals(engine, "gdi", StringComparison.OrdinalIgnoreCase) && ScaleMode == "fit" && mode != "save_only")
         {
+            // Chi pre-scale PDF cho Sumatra; GDI da tu dong render & co gian truc tiep theo ScaleMode/ScalePercent
             string scaledOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"scaled_{Guid.NewGuid():N}.pdf");
             try
             {
@@ -1563,7 +1571,7 @@ public partial class MainViewModel : ObservableObject
                 coverDuplex: CoverDuplex,
                 mediaType: mediaCode,
                 resolutionDpi: resDpi,
-                orientation: Orientation,
+                orientation: orientationForPrinter,
                 scaleMode: ScaleMode,
                 scalePercent: ScalePercent,
                 renderDpi: renderDpi,

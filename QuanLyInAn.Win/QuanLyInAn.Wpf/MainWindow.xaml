@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
         mc:Ignorable="d"
         Title="Phần mềm Quản lý In ấn - Trường THPT Bắc Đông Quan"
         Icon="pack://application:,,,/Resources/icon.ico"
@@ -452,13 +453,23 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <ComboBox Grid.Column="0" SelectedValuePath="Tag" SelectedValue="{Binding SelectedColor}">
-                                                <ComboBoxItem Content="⚫ Đen trắng (Monochrome)" Tag="0" />
-                                                <ComboBoxItem Content="🎨 In màu (Color)" Tag="1" />
+                                                <ComboBoxItem Content="⚫ Đen trắng (Monochrome)">
+                                                    <ComboBoxItem.Tag><sys:Int32>0</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
+                                                <ComboBoxItem Content="🎨 In màu (Color)">
+                                                    <ComboBoxItem.Tag><sys:Int32>1</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
                                             </ComboBox>
                                             <ComboBox Grid.Column="2" SelectedValuePath="Tag" SelectedValue="{Binding SelectedDuplex}">
-                                                <ComboBoxItem Content="📄 2 mặt - Lật cạnh dài" Tag="1" />
-                                                <ComboBoxItem Content="📄 1 mặt (Đơn)" Tag="0" />
-                                                <ComboBoxItem Content="📄 2 mặt - Lật cạnh ngắn" Tag="2" />
+                                                <ComboBoxItem Content="📄 2 mặt - Lật cạnh dài">
+                                                    <ComboBoxItem.Tag><sys:Int32>1</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
+                                                <ComboBoxItem Content="📄 1 mặt (Đơn)">
+                                                    <ComboBoxItem.Tag><sys:Int32>0</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
+                                                <ComboBoxItem Content="📄 2 mặt - Lật cạnh ngắn">
+                                                    <ComboBoxItem.Tag><sys:Int32>2</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
                                             </ComboBox>
                                         </Grid>
 
@@ -476,10 +487,18 @@
                                                 <ComboBoxItem Content="📖 Sách Booklet (Gập đôi)" Tag="booklet" />
                                             </ComboBox>
                                             <ComboBox Grid.Column="2" SelectedValuePath="Tag" SelectedValue="{Binding Staple}">
-                                                <ComboBoxItem Content="❌ Không ghim (theo Driver)" Tag="0" />
-                                                <ComboBoxItem Content="📌 1 ghim góc trái" Tag="1" />
-                                                <ComboBoxItem Content="📌 2 ghim mép gáy" Tag="2" />
-                                                <ComboBoxItem Content="📖 Ghim giữa Booklet" Tag="3" />
+                                                <ComboBoxItem Content="❌ Không ghim (theo Driver)">
+                                                    <ComboBoxItem.Tag><sys:Int32>0</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
+                                                <ComboBoxItem Content="📌 1 ghim góc trái">
+                                                    <ComboBoxItem.Tag><sys:Int32>1</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
+                                                <ComboBoxItem Content="📌 2 ghim mép gáy">
+                                                    <ComboBoxItem.Tag><sys:Int32>2</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
+                                                <ComboBoxItem Content="📖 Ghim giữa Booklet">
+                                                    <ComboBoxItem.Tag><sys:Int32>3</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
                                             </ComboBox>
                                         </Grid>
 
@@ -537,10 +556,18 @@
                                                     <StackPanel Grid.Column="0">
                                                         <TextBlock Text="Vị trí in bìa" Style="{StaticResource FieldLabelStyle}" FontSize="11.5" Margin="0,0,0,4" />
                                                         <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding CoverPosition}">
-                                                            <ComboBoxItem Content="🎨 Chỉ bìa trước" Tag="1" />
-                                                            <ComboBoxItem Content="🎨 Chỉ bìa sau" Tag="4" />
-                                                            <ComboBoxItem Content="🎨 Cả bìa trước &amp; sau" Tag="2" />
-                                                            <ComboBoxItem Content="📄 Toàn bộ từ khay bìa" Tag="3" />
+                                                            <ComboBoxItem Content="🎨 Chỉ bìa trước">
+                                                                <ComboBoxItem.Tag><sys:Int32>1</sys:Int32></ComboBoxItem.Tag>
+                                                            </ComboBoxItem>
+                                                            <ComboBoxItem Content="🎨 Chỉ bìa sau">
+                                                                <ComboBoxItem.Tag><sys:Int32>4</sys:Int32></ComboBoxItem.Tag>
+                                                            </ComboBoxItem>
+                                                            <ComboBoxItem Content="🎨 Cả bìa trước &amp; sau">
+                                                                <ComboBoxItem.Tag><sys:Int32>2</sys:Int32></ComboBoxItem.Tag>
+                                                            </ComboBoxItem>
+                                                            <ComboBoxItem Content="📄 Toàn bộ từ khay bìa">
+                                                                <ComboBoxItem.Tag><sys:Int32>3</sys:Int32></ComboBoxItem.Tag>
+                                                            </ComboBoxItem>
                                                         </ComboBox>
                                                     </StackPanel>
 
@@ -552,9 +579,15 @@
                                                     <StackPanel Grid.Column="4">
                                                         <TextBlock Text="Bìa in mấy mặt" Style="{StaticResource FieldLabelStyle}" FontSize="11.5" Margin="0,0,0,4" />
                                                         <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding CoverDuplex}">
-                                                            <ComboBoxItem Content="📄 1 mặt (Đơn)" Tag="0" />
-                                                            <ComboBoxItem Content="📄 2 mặt - Lật cạnh dài" Tag="1" />
-                                                            <ComboBoxItem Content="📄 2 mặt - Lật cạnh ngắn" Tag="2" />
+                                                            <ComboBoxItem Content="📄 1 mặt (Đơn)">
+                                                                <ComboBoxItem.Tag><sys:Int32>0</sys:Int32></ComboBoxItem.Tag>
+                                                            </ComboBoxItem>
+                                                            <ComboBoxItem Content="📄 2 mặt - Lật cạnh dài">
+                                                                <ComboBoxItem.Tag><sys:Int32>1</sys:Int32></ComboBoxItem.Tag>
+                                                            </ComboBoxItem>
+                                                            <ComboBoxItem Content="📄 2 mặt - Lật cạnh ngắn">
+                                                                <ComboBoxItem.Tag><sys:Int32>2</sys:Int32></ComboBoxItem.Tag>
+                                                            </ComboBoxItem>
                                                         </ComboBox>
                                                     </StackPanel>
                                                 </Grid>
@@ -984,13 +1017,21 @@
                                             </ComboBox>
                                             <TextBlock Text="Màu:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,6,0" />
                                             <ComboBox Width="120" SelectedValuePath="Tag" SelectedValue="{Binding NewPriceColor}" Margin="0,0,12,0">
-                                                <ComboBoxItem Content="Đen trắng" Tag="0" />
-                                                <ComboBoxItem Content="In màu" Tag="1" />
+                                                <ComboBoxItem Content="Đen trắng">
+                                                    <ComboBoxItem.Tag><sys:Int32>0</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
+                                                <ComboBoxItem Content="In màu">
+                                                    <ComboBoxItem.Tag><sys:Int32>1</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
                                             </ComboBox>
                                             <TextBlock Text="Mặt:" Style="{StaticResource FieldLabelStyle}" Margin="0,0,6,0" />
                                             <ComboBox Width="105" SelectedValuePath="Tag" SelectedValue="{Binding NewPriceDuplex}" Margin="0,0,12,0">
-                                                <ComboBoxItem Content="1 mặt" Tag="0" />
-                                                <ComboBoxItem Content="2 mặt" Tag="1" />
+                                                <ComboBoxItem Content="1 mặt">
+                                                    <ComboBoxItem.Tag><sys:Int32>0</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
+                                                <ComboBoxItem Content="2 mặt">
+                                                    <ComboBoxItem.Tag><sys:Int32>1</sys:Int32></ComboBoxItem.Tag>
+                                                </ComboBoxItem>
                                             </ComboBox>
                                             <TextBlock Text="Đơn giá (đ):" Style="{StaticResource FieldLabelStyle}" Margin="0,0,6,0" />
                                             <TextBox Width="100" Text="{Binding NewPriceVal}" Margin="0,0,12,0" />

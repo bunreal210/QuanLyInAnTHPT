@@ -195,35 +195,60 @@ public partial class PrintConfigWindow : Window
         string scaleMode = GetSelectedTag(CbScaleMode, "fit");
         int scalePct = int.TryParse(TxtScalePercent.Text.Trim(), out int sp) ? Math.Clamp(sp, 25, 400) : 100;
         int copies = int.TryParse(TxtCopies.Text.Trim(), out int cp) ? Math.Clamp(cp, 1, 2000) : 1;
+        int paperCode = pItem?.Code ?? 9;
+        int trayCode = tItem?.Code ?? 0;
+        int mediaType = mItem?.Code ?? 0;
+        int resolutionDpi = dItem?.XDpi ?? 0;
+        int color = int.TryParse(GetSelectedTag(CbColor, "0"), out int c) ? c : 0;
+        int duplex = int.TryParse(GetSelectedTag(CbDuplex, "1"), out int d) ? d : 1;
+        bool collate = ChkCollate.IsChecked == true;
+        string orientation = GetSelectedTag(CbOrientation, "auto");
+
+        byte[]? syncedDm = _devModeBytes;
+        if (!string.IsNullOrWhiteSpace(_printerName))
+        {
+            syncedDm = _winDriver.UpdateDevModeBytes(_printerName, _devModeBytes, new DevModeOverrides
+            {
+                PaperCode = paperCode > 0 ? paperCode : null,
+                TrayCode = trayCode > 0 ? trayCode : null,
+                MediaType = mediaType > 0 ? mediaType : null,
+                ResolutionDpi = resolutionDpi > 0 ? resolutionDpi : null,
+                Color = color,
+                Duplex = duplex,
+                Copies = copies,
+                Collate = collate,
+                Orientation = orientation is "portrait" or "landscape" ? orientation : null
+            }) ?? _devModeBytes;
+        }
 
         return new PrintConfigModel
         {
             PrinterName = _printerName,
             OriginalPaper = GetSelectedTag(CbOrigPaper, "auto"),
             Paper = pItem?.Canonical ?? "A4",
-            PaperCode = pItem?.Code ?? 9,
+            PaperCode = paperCode,
             FitToPaper = scaleMode is "fit" or "shrink",
             ScaleMode = scaleMode,
             ScalePercent = scalePct,
-            Color = int.TryParse(GetSelectedTag(CbColor, "0"), out int c) ? c : 0,
-            Duplex = int.TryParse(GetSelectedTag(CbDuplex, "1"), out int d) ? d : 1,
+            Color = color,
+            Duplex = duplex,
             Copies = copies,
-            Collate = ChkCollate.IsChecked == true,
+            Collate = collate,
             LayoutMode = GetSelectedTag(CbLayoutMode, "standard"),
             Staple = int.TryParse(GetSelectedTag(CbStaple, "0"), out int st) ? st : 0,
             CoverMode = int.TryParse(GetSelectedTag(CbCoverMode, "0"), out int cv) ? cv : 0,
             Tray = tItem != null && tItem.Code > 0 ? tItem.Name : "auto",
-            TrayCode = tItem?.Code ?? 0,
+            TrayCode = trayCode,
             CoverTrayCode = ctItem?.Code ?? 0,
             CoverDuplex = int.TryParse(GetSelectedTag(CbCoverDuplex, "0"), out int cd) ? cd : 0,
-            MediaType = mItem?.Code ?? 0,
-            ResolutionDpi = dItem?.XDpi ?? 0,
-            Orientation = GetSelectedTag(CbOrientation, "auto"),
+            MediaType = mediaType,
+            ResolutionDpi = resolutionDpi,
+            Orientation = orientation,
             PrintEngine = GetSelectedTag(CbPrintEngine, "gdi"),
-            DevModeBytes = _devModeBytes,
-            DevModeB64 = WinDriverService.SerializeDevMode(_devModeBytes),
+            DevModeBytes = syncedDm,
+            DevModeB64 = WinDriverService.SerializeDevMode(syncedDm),
             DriverSummary = !string.IsNullOrWhiteSpace(_printerName)
-                ? _winDriver.FormatDriverSummary(_printerName, _devModeBytes, _caps)
+                ? _winDriver.FormatDriverSummary(_printerName, syncedDm, _caps)
                 : ""
         };
     }

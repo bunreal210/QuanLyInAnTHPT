@@ -30,6 +30,8 @@ public sealed class WinDriverService
 
     private const uint DM_ORIENTATION = 0x00000001;
     private const uint DM_PAPERSIZE = 0x00000002;
+    private const uint DM_PAPERLENGTH = 0x00000004;
+    private const uint DM_PAPERWIDTH = 0x00000008;
     private const uint DM_SCALE = 0x00000010;
     private const uint DM_COPIES = 0x00000100;
     private const uint DM_DEFAULTSOURCE = 0x00000200;
@@ -501,6 +503,10 @@ public sealed class WinDriverService
             }
             if (overrides.PaperCode is > 0)
             {
+                // Clear conflicting custom-length/width/formname flags so the driver honors dmPaperSize
+                dm.dmFields &= ~(DM_PAPERLENGTH | DM_PAPERWIDTH | DM_FORMNAME);
+                dm.dmPaperLength = 0;
+                dm.dmPaperWidth = 0;
                 dm.dmPaperSize = (short)overrides.PaperCode.Value;
                 dm.dmFields |= DM_PAPERSIZE;
             }
@@ -841,11 +847,34 @@ public sealed class WinDriverService
         merged.Copies = hwCopies;
         merged.Collate = collate;
         if (orientationMode is "portrait" or "landscape")
+        {
             merged.Orientation = orientationMode;
+        }
+        else if (string.IsNullOrWhiteSpace(merged.Orientation))
+        {
+            // Match sheet orientation to the document's first page so duplex flips along the correct edge
+            var (firstW, firstH) = _pdfService.GetPageSizePoints(pdfPath, 0);
+            merged.Orientation = firstW > firstH ? "landscape" : "portrait";
+        }
 
         byte[]? finalDm = UpdateDevModeBytes(printerName, devModeBytes, merged);
         if (finalDm == null)
             return new GdiPrintResult { Success = false, Error = $"Không thể khởi tạo cấu hình DEVMODE cho máy in '{printerName}'." };
+
+        // Verify whether the driver accepted dmCopies; if clamped/ignored, fall back to software copy loops
+        if (copies > 1 && hwCopies > 1)
+        {
+            var verifiedDm = ParseDevModeBytes(finalDm, caps);
+            if (verifiedDm.Copies < hwCopies)
+            {
+                hwCopies = 1;
+                swLoops = copies;
+                merged.Copies = 1;
+                finalDm = UpdateDevModeBytes(printerName, devModeBytes, merged) ?? finalDm;
+            }
+        }
+
+        bool forceMonochromePixels = merged.Color == 0;
 
         nint dmPtr = Marshal.AllocHGlobal(finalDm.Length);
         Marshal.Copy(finalDm, 0, dmPtr, finalDm.Length);
@@ -927,6 +956,8 @@ public sealed class WinDriverService
                     double contentHpt = rotate90 ? pageWpt : pageHpt;
 
                     var (srcW, srcH, rawBgr) = _pdfService.RenderPageToBgr24(pdfPath, pageIdx, effDpi, rotate90);
+                    if (forceMonochromePixels)
+                        ConvertBgr24ToGrayscaleInPlace(rawBgr, srcW, srcH);
 
                     double naturalWpx = contentWpt / 72.0 * dpiX;
                     double naturalHpx = contentHpt / 72.0 * dpiY;
@@ -958,8 +989,19 @@ public sealed class WinDriverService
 
                     int dstW = Math.Max(1, (int)Math.Round(dstWDouble));
                     int dstH = Math.Max(1, (int)Math.Round(dstHDouble));
-                    int dstX = Math.Max(0, (physW - dstW) / 2 - offX);
-                    int dstY = Math.Max(0, (physH - dstH) / 2 - offY);
+                    int dstX, dstY;
+                    if (scaleMode is "actual" or "custom")
+                    {
+                        // Align to physical sheet center so 100% actual pages keep exact original margins
+                        dstX = (physW - dstW) / 2 - offX;
+                        dstY = (physH - dstH) / 2 - offY;
+                    }
+                    else
+                    {
+                        // Center strictly within the printable area so nothing is clipped
+                        dstX = Math.Max(0, (horzRes - dstW) / 2);
+                        dstY = Math.Max(0, (vertRes - dstH) / 2);
+                    }
 
                     var bmi = new BITMAPINFO
                     {
@@ -1036,6 +1078,26 @@ public sealed class WinDriverService
     }
 
     // ==================== NATIVE HELPERS ====================
+
+    public static void ConvertBgr24ToGrayscaleInPlace(byte[] bgr24, int width, int height)
+    {
+        if (bgr24 == null || width <= 0 || height <= 0) return;
+        int stride = ((width * 3 + 3) / 4) * 4;
+        if (bgr24.Length < stride * height) return;
+
+        for (int y = 0; y < height; y++)
+        {
+            int rowStart = y * stride;
+            for (int x = 0; x < width; x++)
+            {
+                int i = rowStart + x * 3;
+                byte gray = (byte)((29 * bgr24[i] + 150 * bgr24[i + 1] + 77 * bgr24[i + 2]) >> 8);
+                bgr24[i] = gray;
+                bgr24[i + 1] = gray;
+                bgr24[i + 2] = gray;
+            }
+        }
+    }
 
     private nint MakeNativeDevNames(string device, string driver = "winspool", string output = "")
     {
