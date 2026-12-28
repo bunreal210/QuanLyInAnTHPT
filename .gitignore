@@ -56,3 +56,6 @@ Thumbs.db
 ehthumbs.db
 Desktop.ini
 $RECYCLE.BIN/
+
+# Local-only files (rules, docs, scratch logs/tests) - never push to GitHub
+_local/
