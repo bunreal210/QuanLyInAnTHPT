@@ -6,6 +6,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [3.1.2] - 2026-12-28
+
+### Fixed
+- **Print Configuration & GDI/DEVMODE Alignment (`QuanLyInAn.Win`):**
+  - Fixed WPF `SelectedValue` bindings in `MainWindow.xaml` by typing integer `ComboBoxItem.Tag` values as `<sys:Int32>` so color, duplex, staple, cover position/duplex, and pricing rules stay synchronized with the ViewModel.
+  - Cleared conflicting `DM_PAPERLENGTH`, `DM_PAPERWIDTH`, and `DM_FORMNAME` flags before applying `DM_PAPERSIZE` in `WinDriverService.UpdateDevModeBytes` so printer drivers honor the chosen paper size (e.g., A4 ↔ A3).
+  - Aligned sheet orientation (`portrait` / `landscape`) automatically for Booklet, 2-Up, and `auto` orientation jobs so duplex flipping matches the document edges.
+  - Removed duplicate PDF pre-scaling on the GDI path and properly centered `fit`/`shrink` inside the printable area and `actual`/`custom` against the physical sheet center.
+  - Added `ConvertBgr24ToGrayscaleInPlace` so monochrome prints always output true grayscale even when color printer drivers ignore `dmColor`.
+  - Verified accepted `dmCopies` after `DocumentProperties` and automatically fell back to software copy loops when drivers clamp or ignore hardware copies.
+  - Persisted `SavedConfig` immediately after editing Windows Driver Preferences, native Ctrl+P dialog, or `PrintConfigWindow` settings/presets.
+- Added unit tests for `ConvertBgr24ToGrayscaleInPlace` and `UpdateDevModeBytes` paper/orientation overrides.
+
+---
+
 ## [3.1.1] - 2026-12-19
 
 ### Added
