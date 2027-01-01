@@ -57,6 +57,68 @@ public class PricingServiceTests : IDisposable
         Assert.Equal(12 * 350, res.Amount);
     }
 
+    [Fact]
+    public void UpdatePriceRule_UpsertsExistingInsteadOfDuplicating()
+    {
+        int beforeCount = _repo.GetPriceRules().Count;
+        _repo.UpdatePriceRule(new QuanLyInAn.Core.Models.PriceRule
+        {
+            Paper = "A4",
+            Color = 0,
+            Duplex = 1,
+            PricePerUnit = 400,
+            UnitType = "sheet"
+        }, emitSyncEvent: false);
+        _repo.UpdatePriceRule(new QuanLyInAn.Core.Models.PriceRule
+        {
+            Paper = "A4",
+            Color = 0,
+            Duplex = 1,
+            PricePerUnit = 450,
+            UnitType = "sheet"
+        }, emitSyncEvent: false);
+
+        Assert.Equal(beforeCount, _repo.GetPriceRules().Count);
+        Assert.Equal(450, _repo.GetUnitPrice(null, "A4", 0, 1, "sheet"));
+    }
+
+    [Fact]
+    public void GetPrintJobs_SearchesBeyondLimit()
+    {
+        var req = _repo.GetCachedRequesters().First();
+        _repo.InsertPrintJob(new QuanLyInAn.Core.Models.PrintJob
+        {
+            RequesterId = req.Id,
+            Title = "Đề Toán Đặc Biệt Cũ",
+            FileType = "pdf",
+            Pages = 2,
+            Copies = 1,
+            Sheets = 1,
+            Amount = 350,
+            Status = "printed"
+        }, emitSyncEvent: false);
+
+        for (int i = 0; i < 5; i++)
+        {
+            _repo.InsertPrintJob(new QuanLyInAn.Core.Models.PrintJob
+            {
+                RequesterId = req.Id,
+                Title = $"Tài liệu mới {i}",
+                FileType = "pdf",
+                Pages = 2,
+                Copies = 1,
+                Sheets = 1,
+                Amount = 350,
+                Status = "printed"
+            }, emitSyncEvent: false);
+        }
+
+        // Limit = 2, target job is oldest (#6 from top) -> must still be found!
+        var found = _repo.GetPrintJobs(search: "toan dac biet", limit: 2);
+        Assert.Single(found);
+        Assert.Equal("Đề Toán Đặc Biệt Cũ", found[0].Title);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, true); } catch { }

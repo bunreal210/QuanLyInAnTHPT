@@ -43,7 +43,7 @@ public partial class MainWindow : Window
         {
             Multiselect = true,
             Title = "Chọn tài liệu để in",
-            Filter = "Tài liệu hỗ trợ|*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.ppt;*.pptx;*.jpg;*.jpeg;*.png;*.bmp|Tất cả file|*.*"
+            Filter = "Tài liệu hỗ trợ|*.pdf;*.doc;*.docx;*.rtf;*.xls;*.xlsx;*.ppt;*.pptx;*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff|Tất cả file|*.*"
         };
         if (dlg.ShowDialog() == true)
             await _vm.AddFilesToQueueAsync(dlg.FileNames);

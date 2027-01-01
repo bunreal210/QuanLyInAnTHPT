@@ -1404,6 +1404,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task ExecuteCurrentPrintAsync()
     {
+        if (IsBusy) return;
         if (SelectedQueueItem == null)
         {
             MessageBox.Show("Vui lòng chọn một file trong hàng đợi trước!", "Cảnh báo", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1415,6 +1416,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task ExecuteSaveOnlyAsync()
     {
+        if (IsBusy) return;
         if (SelectedQueueItem == null)
         {
             MessageBox.Show("Vui lòng chọn một file trong hàng đợi trước!", "Cảnh báo", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1425,6 +1427,7 @@ public partial class MainViewModel : ObservableObject
 
     public async Task ExecuteWindowsNativePrintAsync(nint parentHwnd)
     {
+        if (IsBusy) return;
         if (SelectedQueueItem == null || !SelectedQueueItem.IsReady || string.IsNullOrEmpty(SelectedQueueItem.PdfPath))
         {
             MessageBox.Show("Vui lòng chọn file đã sẵn sàng để in.", "Cảnh báo", MessageBoxButton.OK, MessageBoxImage.Warning);
@@ -1488,6 +1491,7 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private async Task ExecuteBatchPrintAllAsync()
     {
+        if (IsBusy || IsBatchPrinting) return;
         var readyItems = QueueItems.Where(q => q.IsReady).ToList();
         if (readyItems.Count == 0)
         {
@@ -1501,30 +1505,45 @@ public partial class MainViewModel : ObservableObject
         BatchProgress = 0;
 
         int successCount = 0;
-        var failed = new List<string>();
+        var failedTitles = new List<string>();
+        var succeededItems = new List<PrintQueueItem>();
 
-        for (int i = 0; i < readyItems.Count; i++)
+        try
         {
-            if (_batchCts.Token.IsCancellationRequested) break;
-            var item = readyItems[i];
-            if (item.SavedConfig != null)
-                ApplyConfigModelToMainUi(item.SavedConfig);
+            for (int i = 0; i < readyItems.Count; i++)
+            {
+                if (_batchCts.Token.IsCancellationRequested) break;
+                var item = readyItems[i];
+                if (item.SavedConfig != null)
+                    ApplyConfigModelToMainUi(item.SavedConfig);
 
-            bool ok = await ProcessJobAsync(item, mode: "silent", removeFromQueue: false, showPopup: false, ct: _batchCts.Token);
-            if (ok) successCount++;
-            else failed.Add(item.Title);
+                bool ok = await ProcessJobAsync(item, mode: "silent", removeFromQueue: false, showPopup: false, ct: _batchCts.Token);
+                if (ok)
+                {
+                    successCount++;
+                    succeededItems.Add(item);
+                }
+                else
+                {
+                    failedTitles.Add(item.Title);
+                }
 
-            BatchProgress = (int)((i + 1) * 100.0 / readyItems.Count);
+                BatchProgress = (int)((i + 1) * 100.0 / readyItems.Count);
+            }
+        }
+        finally
+        {
+            IsBatchPrinting = false;
         }
 
-        foreach (var item in readyItems.Where(r => !failed.Contains(r.Title)))
+        // Only remove items that actually succeeded (safe on cancel & duplicate titles)
+        foreach (var item in succeededItems)
             QueueItems.Remove(item);
         SelectedQueueItem = QueueItems.FirstOrDefault();
 
-        IsBatchPrinting = false;
-        string summary = failed.Count == 0
+        string summary = failedTitles.Count == 0
             ? $"✅ Đã in hàng loạt xong {successCount}/{readyItems.Count} tài liệu!"
-            : $"Đã in {successCount}/{readyItems.Count} file. Lỗi: {string.Join(", ", failed)}";
+            : $"Đã in {successCount}/{readyItems.Count} file. Lỗi/Chưa in: {string.Join(", ", failedTitles)}";
         StatusMessage = summary;
         MessageBox.Show(summary, "In hàng loạt", MessageBoxButton.OK, MessageBoxImage.Information);
     }
@@ -1575,194 +1594,210 @@ public partial class MainViewModel : ObservableObject
         }
 
         IsBusy = true;
-        string printerName = SelectedPrinter?.WindowsName ?? string.Empty;
-        long? printerId = !string.IsNullOrWhiteSpace(printerName) ? _repo.GetPrinterByWindowsName(printerName)?.Id : null;
+        try
+        {
+            string printerName = SelectedPrinter?.WindowsName ?? string.Empty;
+            long? printerId = !string.IsNullOrWhiteSpace(printerName) ? _repo.GetPrinterByWindowsName(printerName)?.Id : null;
 
-        string paper = SelectedDriverPaper?.Canonical ?? "A4";
-        int paperCode = SelectedDriverPaper?.Code ?? 9;
-        string trayKey = SelectedDriverBin != null && SelectedDriverBin.Code > 0 ? SelectedDriverBin.Name : "auto";
-        int trayCode = SelectedDriverBin?.Code ?? 0;
-        int mediaCode = SelectedMediaType?.Code ?? 0;
-        int resDpi = SelectedResolution?.XDpi ?? 0;
-        string engine = forceEngine ?? PrintEngineSetting;
-        int renderDpi = Math.Clamp(GdiRenderDpiSetting, 150, 600);
-        bool isBooklet = SelectedLayoutMode == "booklet";
-        bool is2Up = SelectedLayoutMode == "2up";
+            string paper = SelectedDriverPaper?.Canonical ?? "A4";
+            int paperCode = SelectedDriverPaper?.Code ?? 9;
+            string trayKey = SelectedDriverBin != null && SelectedDriverBin.Code > 0 ? SelectedDriverBin.Name : "auto";
+            int trayCode = SelectedDriverBin?.Code ?? 0;
+            int mediaCode = SelectedMediaType?.Code ?? 0;
+            int resDpi = SelectedResolution?.XDpi ?? 0;
+            string engine = forceEngine ?? PrintEngineSetting;
+            int renderDpi = Math.Clamp(GdiRenderDpiSetting, 150, 600);
+            bool isBooklet = SelectedLayoutMode == "booklet";
+            bool is2Up = SelectedLayoutMode == "2up";
 
-        string readyPdf = item.PdfPath;
-        if (selectedPages.Count < item.PageCount)
-        {
-            string rangeOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"range_{Guid.NewGuid():N}.pdf");
-            readyPdf = _pdf.ExtractPagesToNewPdf(readyPdf, rangeOut, selectedPages);
-        }
-
-        int duplexForPrinter = SelectedDuplex;
-        string orientationForPrinter = Orientation;
-        if (isBooklet)
-        {
-            string bookletOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"booklet_{Guid.NewGuid():N}.pdf");
-            readyPdf = await Task.Run(() => _pdf.CreateBookletPdf(readyPdf, bookletOut, paper), ct);
-            duplexForPrinter = 2; // 2 mat lat canh ngan tren to giay ngang (Landscape)
-            orientationForPrinter = "landscape";
-        }
-        else if (is2Up)
-        {
-            string twoUpOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"2up_{Guid.NewGuid():N}.pdf");
-            readyPdf = await Task.Run(() => _pdf.Create2UpPdf(readyPdf, twoUpOut, paper), ct);
-            orientationForPrinter = "landscape";
-        }
-        else if (!string.Equals(engine, "gdi", StringComparison.OrdinalIgnoreCase) && ScaleMode == "fit" && mode != "save_only")
-        {
-            // Chi pre-scale PDF cho Sumatra; GDI da tu dong render & co gian truc tiep theo ScaleMode/ScalePercent
-            string scaledOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"scaled_{Guid.NewGuid():N}.pdf");
-            try
+            string readyPdf = item.PdfPath;
+            if (selectedPages.Count < item.PageCount)
             {
-                readyPdf = await Task.Run(() => _pdf.ScalePdfToTargetPaper(readyPdf, scaledOut, paper, Orientation), ct);
-            }
-            catch { }
-        }
-
-        string? lastPrintMsg = null;
-        if (mode == "silent")
-        {
-            if (string.IsNullOrWhiteSpace(printerName))
-            {
-                IsBusy = false;
-                if (showPopup)
-                    MessageBox.Show("Chưa chọn máy in Windows.", "Cảnh báo", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return false;
+                string rangeOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"range_{Guid.NewGuid():N}.pdf");
+                readyPdf = _pdf.ExtractPagesToNewPdf(readyPdf, rangeOut, selectedPages);
             }
 
-            var printRes = await Task.Run(() => _printer.PrintPdfDocument(
-                printerName: printerName,
-                pdfPath: readyPdf,
-                engine: engine,
-                devModeBytes: _currentDevModeBytes,
-                paper: paper,
-                paperCode: paperCode,
-                duplex: duplexForPrinter,
-                color: SelectedColor,
+            int duplexForPrinter = SelectedDuplex;
+            string orientationForPrinter = Orientation;
+            if (isBooklet)
+            {
+                string bookletOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"booklet_{Guid.NewGuid():N}.pdf");
+                readyPdf = await Task.Run(() => _pdf.CreateBookletPdf(readyPdf, bookletOut, paper), ct);
+                duplexForPrinter = 2; // 2 mat lat canh ngan tren to giay ngang (Landscape)
+                orientationForPrinter = "landscape";
+            }
+            else if (is2Up)
+            {
+                string twoUpOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"2up_{Guid.NewGuid():N}.pdf");
+                readyPdf = await Task.Run(() => _pdf.Create2UpPdf(readyPdf, twoUpOut, paper), ct);
+                orientationForPrinter = "landscape";
+            }
+            else if (!string.Equals(engine, "gdi", StringComparison.OrdinalIgnoreCase) && ScaleMode == "fit" && mode != "save_only")
+            {
+                // Chi pre-scale PDF cho Sumatra; GDI da tu dong render & co gian truc tiep theo ScaleMode/ScalePercent
+                string scaledOut = Path.Combine(Path.GetTempPath(), "QuanLyInAn", "print_jobs", $"scaled_{Guid.NewGuid():N}.pdf");
+                try
+                {
+                    readyPdf = await Task.Run(() => _pdf.ScalePdfToTargetPaper(readyPdf, scaledOut, paper, Orientation), ct);
+                }
+                catch { }
+            }
+
+            string? lastPrintMsg = null;
+            if (mode == "silent")
+            {
+                if (string.IsNullOrWhiteSpace(printerName))
+                {
+                    if (showPopup)
+                        MessageBox.Show("Chưa chọn máy in Windows.", "Cảnh báo", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return false;
+                }
+
+                var printRes = await Task.Run(() => _printer.PrintPdfDocument(
+                    printerName: printerName,
+                    pdfPath: readyPdf,
+                    engine: engine,
+                    devModeBytes: _currentDevModeBytes,
+                    paper: paper,
+                    paperCode: paperCode,
+                    duplex: duplexForPrinter,
+                    color: SelectedColor,
+                    copies: copies,
+                    collate: Collate,
+                    tray: trayKey,
+                    trayCode: trayCode,
+                    coverMode: CoverMode,
+                    coverTrayCode: CoverTrayCode,
+                    coverDuplex: CoverDuplex,
+                    staple: Staple,
+                    mediaType: mediaCode,
+                    resolutionDpi: resDpi,
+                    orientation: orientationForPrinter,
+                    scaleMode: ScaleMode,
+                    scalePercent: ScalePercent,
+                    renderDpi: renderDpi,
+                    docTitle: item.Title,
+                    cancellationToken: ct), ct);
+
+                if (!printRes.Success)
+                {
+                    StatusMessage = $"❌ {printRes.Error}";
+                    if (showPopup)
+                        MessageBox.Show(printRes.Error, "Lỗi in ấn", MessageBoxButton.OK, MessageBoxImage.Error);
+                    return false;
+                }
+                lastPrintMsg = printRes.Message;
+                StatusMessage = $"✅ {printRes.Message}";
+            }
+
+            var cost = _pricing.CalculatePrintCost(
+                pagesCount: selectedPages.Count,
                 copies: copies,
-                collate: Collate,
-                tray: trayKey,
-                trayCode: trayCode,
+                printerId: printerId,
+                paper: paper,
+                duplex: isBooklet ? 3 : SelectedDuplex,
+                color: SelectedColor,
+                isBooklet: isBooklet,
+                nup: is2Up ? 2 : 1,
                 coverMode: CoverMode,
-                coverTrayCode: CoverTrayCode,
                 coverDuplex: CoverDuplex,
-                staple: Staple,
-                mediaType: mediaCode,
-                resolutionDpi: resDpi,
-                orientation: orientationForPrinter,
-                scaleMode: ScaleMode,
-                scalePercent: ScalePercent,
-                renderDpi: renderDpi,
-                docTitle: item.Title,
-                cancellationToken: ct), ct);
+                mediaType: SelectedMediaType?.Name);
 
-            if (!printRes.Success)
+            double? ovAmount = IsOverrideAmount && double.TryParse(OverrideAmountText.Replace(",", "").Replace(".", "").Trim(), out double ov)
+                ? Math.Max(0, ov) : null;
+            double finalAmount = IsFree ? 0 : (ovAmount ?? cost.Amount);
+
+            var (savedOrig, savedPdf) = await Task.Run(() =>
+                _storage.OrganizeAndSaveFiles(item.FilePath, readyPdf, SelectedRequester.Type, SelectedRequester.Name, copies, item.Title), ct);
+
+            string drvSummary = !string.IsNullOrWhiteSpace(printerName)
+                ? _winDriver.FormatDriverSummary(printerName, _currentDevModeBytes, _currentDriverCaps)
+                : "";
+
+            var job = new PrintJob
             {
-                IsBusy = false;
-                StatusMessage = $"❌ {printRes.Error}";
-                if (showPopup)
-                    MessageBox.Show(printRes.Error, "Lỗi in ấn", MessageBoxButton.OK, MessageBoxImage.Error);
-                return false;
+                Title = item.Title,
+                FileType = item.FileType,
+                OriginalFilePath = item.FilePath,
+                RequesterId = SelectedRequester.Id,
+                RequesterName = SelectedRequester.Name,
+                RequesterType = SelectedRequester.Type,
+                RelatedClasses = string.IsNullOrWhiteSpace(RelatedClassesText) ? null : RelatedClassesText.Trim(),
+                Pages = selectedPages.Count,
+                PageRange = string.IsNullOrWhiteSpace(PageRange) ? "Toàn bộ" : PageRange.Trim(),
+                Copies = copies,
+                Sheets = cost.TotalSheets,
+                SheetsA3 = cost.SheetsA3,
+                SheetsA4Regular = cost.SheetsA4Regular,
+                SheetsA4Cover = cost.SheetsA4Cover,
+                PrinterId = printerId,
+                PrinterName = printerName,
+                OriginalPaper = OriginalPaper,
+                Paper = paper,
+                Duplex = isBooklet ? 3 : SelectedDuplex,
+                Color = SelectedColor,
+                LayoutMode = SelectedLayoutMode,
+                Staple = Staple,
+                CoverMode = CoverMode,
+                CoverTrayCode = CoverTrayCode,
+                CoverDuplex = CoverDuplex,
+                Tray = trayKey,
+                MediaType = SelectedMediaType?.Name ?? "",
+                ResolutionDpi = resDpi,
+                Orientation = Orientation,
+                CollateCopies = Collate ? 1 : 0,
+                ScaleMode = ScaleMode,
+                PrintEngine = engine,
+                DriverSummary = drvSummary,
+                UnitPrice = cost.UnitPrice,
+                Amount = finalAmount,
+                AmountOverride = ovAmount,
+                IsFree = IsFree ? 1 : 0,
+                OverrideReason = FreeReasonText.Trim(),
+                SavedPath = savedOrig,
+                PdfPath = savedPdf,
+                Status = "printed",
+                PaidStatus = IsFree ? "paid" : "unpaid",
+                PaidAt = IsFree ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") : null,
+                Note = string.IsNullOrWhiteSpace(NoteText) ? null : NoteText.Trim()
+            };
+
+            _repo.InsertPrintJob(job, emitSyncEvent: true);
+
+            if (removeFromQueue)
+            {
+                QueueItems.Remove(item);
+                SelectedQueueItem = QueueItems.FirstOrDefault();
             }
-            lastPrintMsg = printRes.Message;
-            StatusMessage = $"✅ {printRes.Message}";
+
+            _ = Task.Run(() => _excel.ExportFullExcel());
+            RefreshHistory();
+            RefreshReports();
+            RefreshRequesters();
+            AppliedSyncEventCount = _deltaSync.GetAppliedEventCount();
+
+            string savedBd = PaperBreakdownHelper.FormatShortBreakdown(job.SheetsA3, job.SheetsA4Regular, job.SheetsA4Cover, job.Sheets);
+            StatusMessage = !string.IsNullOrWhiteSpace(lastPrintMsg)
+                ? $"✅ {lastPrintMsg} | Đã lưu sổ ({job.Sheets:N0} tờ [{savedBd}] - {job.Amount:N0} đ)."
+                : $"✅ Đã lưu sổ [{job.Title}] ({job.Sheets:N0} tờ [{savedBd}] - {job.Amount:N0} đ).";
+            return true;
         }
-
-        var cost = _pricing.CalculatePrintCost(
-            pagesCount: selectedPages.Count,
-            copies: copies,
-            printerId: printerId,
-            paper: paper,
-            duplex: isBooklet ? 3 : SelectedDuplex,
-            color: SelectedColor,
-            isBooklet: isBooklet,
-            nup: is2Up ? 2 : 1,
-            coverMode: CoverMode,
-            coverDuplex: CoverDuplex,
-            mediaType: SelectedMediaType?.Name);
-
-        double? ovAmount = IsOverrideAmount && double.TryParse(OverrideAmountText.Replace(",", "").Replace(".", "").Trim(), out double ov)
-            ? ov : null;
-        double finalAmount = IsFree ? 0 : (ovAmount ?? cost.Amount);
-
-        var (savedOrig, savedPdf) = await Task.Run(() =>
-            _storage.OrganizeAndSaveFiles(item.FilePath, readyPdf, SelectedRequester.Type, SelectedRequester.Name, copies, item.Title), ct);
-
-        string drvSummary = !string.IsNullOrWhiteSpace(printerName)
-            ? _winDriver.FormatDriverSummary(printerName, _currentDevModeBytes, _currentDriverCaps)
-            : "";
-
-        var job = new PrintJob
+        catch (OperationCanceledException)
         {
-            Title = item.Title,
-            FileType = item.FileType,
-            OriginalFilePath = item.FilePath,
-            RequesterId = SelectedRequester.Id,
-            RequesterName = SelectedRequester.Name,
-            RequesterType = SelectedRequester.Type,
-            RelatedClasses = string.IsNullOrWhiteSpace(RelatedClassesText) ? null : RelatedClassesText.Trim(),
-            Pages = selectedPages.Count,
-            PageRange = string.IsNullOrWhiteSpace(PageRange) ? "Toàn bộ" : PageRange.Trim(),
-            Copies = copies,
-            Sheets = cost.TotalSheets,
-            SheetsA3 = cost.SheetsA3,
-            SheetsA4Regular = cost.SheetsA4Regular,
-            SheetsA4Cover = cost.SheetsA4Cover,
-            PrinterId = printerId,
-            PrinterName = printerName,
-            OriginalPaper = OriginalPaper,
-            Paper = paper,
-            Duplex = isBooklet ? 3 : SelectedDuplex,
-            Color = SelectedColor,
-            LayoutMode = SelectedLayoutMode,
-            Staple = Staple,
-            CoverMode = CoverMode,
-            CoverTrayCode = CoverTrayCode,
-            CoverDuplex = CoverDuplex,
-            Tray = trayKey,
-            MediaType = SelectedMediaType?.Name ?? "",
-            ResolutionDpi = resDpi,
-            Orientation = Orientation,
-            CollateCopies = Collate ? 1 : 0,
-            ScaleMode = ScaleMode,
-            PrintEngine = engine,
-            DriverSummary = drvSummary,
-            UnitPrice = cost.UnitPrice,
-            Amount = finalAmount,
-            AmountOverride = ovAmount,
-            IsFree = IsFree ? 1 : 0,
-            OverrideReason = FreeReasonText.Trim(),
-            SavedPath = savedOrig,
-            PdfPath = savedPdf,
-            Status = "printed",
-            PaidStatus = IsFree ? "paid" : "unpaid",
-            PaidAt = IsFree ? DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") : null,
-            Note = string.IsNullOrWhiteSpace(NoteText) ? null : NoteText.Trim()
-        };
-
-        _repo.InsertPrintJob(job, emitSyncEvent: true);
-
-        if (removeFromQueue)
-        {
-            QueueItems.Remove(item);
-            SelectedQueueItem = QueueItems.FirstOrDefault();
+            StatusMessage = "Đã hủy lệnh in.";
+            return false;
         }
-
-        _ = Task.Run(() => _excel.ExportFullExcel());
-        RefreshHistory();
-        RefreshReports();
-        RefreshRequesters();
-        AppliedSyncEventCount = _deltaSync.GetAppliedEventCount();
-
-        IsBusy = false;
-        string savedBd = PaperBreakdownHelper.FormatShortBreakdown(job.SheetsA3, job.SheetsA4Regular, job.SheetsA4Cover, job.Sheets);
-        StatusMessage = !string.IsNullOrWhiteSpace(lastPrintMsg)
-            ? $"✅ {lastPrintMsg} | Đã lưu sổ ({job.Sheets:N0} tờ [{savedBd}] - {job.Amount:N0} đ)."
-            : $"✅ Đã lưu sổ [{job.Title}] ({job.Sheets:N0} tờ [{savedBd}] - {job.Amount:N0} đ).";
-        return true;
+        catch (Exception ex)
+        {
+            StatusMessage = $"❌ Lỗi xử lý tài liệu: {ex.Message}";
+            if (showPopup)
+                MessageBox.Show($"Lỗi xử lý tài liệu '{item.Title}':\n{ex.Message}", "Lỗi in ấn", MessageBoxButton.OK, MessageBoxImage.Error);
+            return false;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     // ==================== TAB 2: LỊCH SỬ IN ====================
@@ -1829,7 +1864,15 @@ public partial class MainViewModel : ObservableObject
             return;
 
         if (job.RequesterId.HasValue)
-            SelectedRequester = FilteredRequesters.FirstOrDefault(r => r.Id == job.RequesterId.Value) ?? SelectedRequester;
+            SelectedRequester = FilteredRequesters.FirstOrDefault(r => r.Id == job.RequesterId.Value)
+                ?? _repo.GetRequesterById(job.RequesterId.Value)
+                ?? SelectedRequester;
+
+        string restoredPageRange = string.IsNullOrWhiteSpace(job.PageRange) ||
+            job.PageRange.Equals("Toàn bộ", StringComparison.OrdinalIgnoreCase) ||
+            job.PageRange.Equals("Tất cả", StringComparison.OrdinalIgnoreCase)
+            ? string.Empty
+            : job.PageRange.Trim();
 
         ApplyConfigModelToMainUi(new PrintConfigModel
         {
@@ -1837,8 +1880,9 @@ public partial class MainViewModel : ObservableObject
             OriginalPaper = job.OriginalPaper,
             Paper = job.Paper,
             Color = job.Color,
-            Duplex = job.Duplex,
+            Duplex = job.LayoutMode == "booklet" ? 2 : job.Duplex,
             Copies = job.Copies,
+            PageRange = restoredPageRange,
             Collate = job.CollateCopies == 1,
             LayoutMode = job.LayoutMode,
             Staple = job.Staple,
@@ -1936,6 +1980,17 @@ public partial class MainViewModel : ObservableObject
     private void MarkSelectedRequesterPaid()
     {
         if (SelectedReportRow == null) return;
+        if (SelectedReportRow.DebtAmount <= 0)
+        {
+            MessageBox.Show($"Đối tượng [{SelectedReportRow.Name}] không có công nợ chưa thu.", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        if (MessageBox.Show(
+                $"Đánh dấu ĐÃ THU toàn bộ công nợ ({SelectedReportRow.DebtAmount:N0} đ) của [{SelectedReportRow.Name}]?",
+                "Xác nhận thu tiền",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Question) != MessageBoxResult.Yes)
+            return;
         _repo.MarkJobsPaid(requesterId: SelectedReportRow.Id);
         _ = Task.Run(() => _excel.ExportFullExcel());
         RefreshReports();
@@ -2017,6 +2072,11 @@ public partial class MainViewModel : ObservableObject
             MessageBox.Show("Vui lòng chọn một dòng quy tắc giá trong bảng!", "Thông báo", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
+        if (EditPriceValue < 0)
+        {
+            MessageBox.Show("Đơn giá không được là số âm!", "Cảnh báo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         SelectedPriceRule.PricePerUnit = EditPriceValue;
         _repo.UpdatePriceRule(SelectedPriceRule, emitSyncEvent: true);
         LoadPriceRules();
@@ -2027,9 +2087,14 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand]
     private void AddNewPriceRule()
     {
+        if (NewPriceVal < 0)
+        {
+            MessageBox.Show("Đơn giá không được là số âm!", "Cảnh báo", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
         _repo.UpdatePriceRule(new PriceRule
         {
-            SyncUuid = Guid.NewGuid().ToString("N"),
+            SyncUuid = $"price-{NewPricePaper}-{NewPriceColor}-{NewPriceDuplex}-{PricingUnit}",
             Paper = NewPricePaper,
             Color = NewPriceColor,
             Duplex = NewPriceDuplex,

@@ -198,7 +198,13 @@ public sealed class DocumentConverterService
             try { dWord.AutomationSecurity = 3; } catch { }
 
             docs = dWord.Documents;
-            doc = ((dynamic)docs).Open(Path.GetFullPath(inputPath), ReadOnly: true);
+            doc = ((dynamic)docs).Open(
+                Path.GetFullPath(inputPath),
+                ConfirmConversions: false,
+                ReadOnly: true,
+                AddToRecentFiles: false,
+                PasswordDocument: "",
+                Visible: false);
             ((dynamic)doc).ExportAsFixedFormat(
                 OutputFileName: Path.GetFullPath(outputPdfPath),
                 ExportFormat: 17,
@@ -249,7 +255,11 @@ public sealed class DocumentConverterService
             try { dExcel.AutomationSecurity = 3; } catch { }
 
             workbooks = dExcel.Workbooks;
-            wb = ((dynamic)workbooks).Open(Path.GetFullPath(inputPath), ReadOnly: true);
+            wb = ((dynamic)workbooks).Open(
+                Path.GetFullPath(inputPath),
+                UpdateLinks: 0,
+                ReadOnly: true,
+                IgnoreReadOnlyRecommended: true);
             ((dynamic)wb).ExportAsFixedFormat(0, Path.GetFullPath(outputPdfPath));
             ((dynamic)wb).Close(SaveChanges: false);
             return File.Exists(outputPdfPath);
@@ -345,7 +355,17 @@ public sealed class DocumentConverterService
             if (proc == null)
                 return false;
 
-            proc.WaitForExit(90000);
+            // Drain stdout/stderr asynchronously to prevent pipe deadlocks
+            var outTask = proc.StandardOutput.ReadToEndAsync();
+            var errTask = proc.StandardError.ReadToEndAsync();
+            if (!proc.WaitForExit(90000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                error = "Quá thời gian chờ LibreOffice chuyển đổi sang PDF (Timeout).";
+                return false;
+            }
+            Task.WaitAll([outTask, errTask], 2000);
+
             string generated = Path.Combine(outDir, Path.GetFileNameWithoutExtension(inputPath) + ".pdf");
             if (File.Exists(generated))
             {

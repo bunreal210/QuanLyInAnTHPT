@@ -231,9 +231,10 @@ public sealed class PdfProcessingService
         int stride = ((w * 3 + 3) / 4) * 4;
         byte[] bgr = new byte[stride * h];
 
-        using SKBitmap bgraBmp = bmp.ColorType == SKColorType.Bgra8888
-            ? bmp
+        using SKBitmap? ownedCopy = bmp.ColorType == SKColorType.Bgra8888
+            ? null
             : bmp.Copy(SKColorType.Bgra8888);
+        SKBitmap bgraBmp = ownedCopy ?? bmp;
 
         ReadOnlySpan<byte> src = bgraBmp.GetPixelSpan();
         int srcRowBytes = w * 4;

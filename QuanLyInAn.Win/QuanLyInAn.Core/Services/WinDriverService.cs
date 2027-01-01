@@ -433,9 +433,9 @@ public sealed class WinDriverService
         DEVMODEW dm = BytesToStruct<DEVMODEW>(dmBytes);
         int duplexVal = dm.dmDuplex switch
         {
-            DMDUP_SIMPLEX => 0,
+            DMDUP_VERTICAL => 1,
             DMDUP_HORIZONTAL => 2,
-            _ => 1
+            _ => 0
         };
         int colorVal = dm.dmColor == DMCOLOR_COLOR ? 1 : 0;
         string orientVal = dm.dmOrientation == DMORIENT_LANDSCAPE ? "landscape" : "portrait";

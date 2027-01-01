@@ -107,7 +107,13 @@ public sealed class OfficeComPool : IDisposable
             try
             {
                 docs = word.Documents;
-                doc = ((dynamic)docs).Open(Path.GetFullPath(inputPath), ReadOnly: true, Visible: false);
+                doc = ((dynamic)docs).Open(
+                    Path.GetFullPath(inputPath),
+                    ConfirmConversions: false,
+                    ReadOnly: true,
+                    AddToRecentFiles: false,
+                    PasswordDocument: "",
+                    Visible: false);
                 ((dynamic)doc).ExportAsFixedFormat(
                     OutputFileName: Path.GetFullPath(outputPdfPath),
                     ExportFormat: 17,
@@ -150,7 +156,13 @@ public sealed class OfficeComPool : IDisposable
                     word.ActivePrinter = printerName;
 
                 docs = word.Documents;
-                doc = ((dynamic)docs).Open(Path.GetFullPath(inputPath), ReadOnly: true, Visible: false);
+                doc = ((dynamic)docs).Open(
+                    Path.GetFullPath(inputPath),
+                    ConfirmConversions: false,
+                    ReadOnly: true,
+                    AddToRecentFiles: false,
+                    PasswordDocument: "",
+                    Visible: false);
 
                 int exactPages = 1;
                 try { exactPages = Math.Max(1, (int)((dynamic)doc).ComputeStatistics(2)); } catch { }
@@ -247,7 +259,11 @@ public sealed class OfficeComPool : IDisposable
             try
             {
                 workbooks = excel.Workbooks;
-                wb = ((dynamic)workbooks).Open(Path.GetFullPath(inputPath), ReadOnly: true);
+                wb = ((dynamic)workbooks).Open(
+                    Path.GetFullPath(inputPath),
+                    UpdateLinks: 0,
+                    ReadOnly: true,
+                    IgnoreReadOnlyRecommended: true);
                 ((dynamic)wb).ExportAsFixedFormat(0, Path.GetFullPath(outputPdfPath));
                 ((dynamic)wb).Close(SaveChanges: false);
                 return (File.Exists(outputPdfPath), string.Empty);
@@ -280,7 +296,11 @@ public sealed class OfficeComPool : IDisposable
             try
             {
                 workbooks = excel.Workbooks;
-                wb = ((dynamic)workbooks).Open(Path.GetFullPath(inputPath), ReadOnly: true);
+                wb = ((dynamic)workbooks).Open(
+                    Path.GetFullPath(inputPath),
+                    UpdateLinks: 0,
+                    ReadOnly: true,
+                    IgnoreReadOnlyRecommended: true);
                 ((dynamic)wb).PrintOutEx(
                     Copies: Math.Max(1, copies),
                     Preview: false,
@@ -384,6 +404,7 @@ public sealed class OfficeComPool : IDisposable
 
             object? presentations = null;
             object? pres = null;
+            object? printOpts = null;
             try
             {
                 presentations = ppt.Presentations;
@@ -396,11 +417,12 @@ public sealed class OfficeComPool : IDisposable
                 int slideCount = 1;
                 try { slideCount = Math.Max(1, (int)((dynamic)pres).Slides.Count); } catch { }
 
-                dynamic printOpts = ((dynamic)pres).PrintOptions;
+                printOpts = ((dynamic)pres).PrintOptions;
+                dynamic dOpts = printOpts;
                 if (!string.IsNullOrWhiteSpace(printerName))
-                    printOpts.ActivePrinter = printerName;
-                printOpts.NumberOfCopies = Math.Max(1, copies);
-                printOpts.Collate = -1; // msoTrue
+                    dOpts.ActivePrinter = printerName;
+                dOpts.NumberOfCopies = Math.Max(1, copies);
+                dOpts.Collate = -1; // msoTrue
 
                 ((dynamic)pres).PrintOut();
                 ((dynamic)pres).Close();
@@ -412,6 +434,7 @@ public sealed class OfficeComPool : IDisposable
             }
             finally
             {
+                ReleaseCom(printOpts);
                 ReleaseCom(pres);
                 ReleaseCom(presentations);
             }

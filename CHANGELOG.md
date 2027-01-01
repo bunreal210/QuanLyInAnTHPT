@@ -6,6 +6,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [3.1.4] - 2027-01-01
+
+### Fixed
+- **Comprehensive Stability, Concurrency & Data Integrity Audit (`QuanLyInAn.Win`):**
+  - Prevented print/save buttons from locking permanently by wrapping `ProcessJobAsync` in `try / catch (OperationCanceledException) / catch (Exception) / finally { IsBusy = false; }` and `ExecuteBatchPrintAllAsync` in `try / finally { IsBatchPrinting = false; }`, plus added busy guards across `ExecuteCurrentPrintAsync`, `ExecuteSaveOnlyAsync`, `ExecuteWindowsNativePrintAsync`, and `ExecuteBatchPrintAllAsync`.
+  - Fixed `ExecuteBatchPrintAllAsync` to remove only `succeededItems` instead of filtering by `!failed.Contains(r.Title)` (prevents losing failed/cancelled/duplicate-title queue items).
+  - Eliminated UI freezes in `PrintConfigWindow` caused by calling `UpdateDevModeBytes` on every keystroke/selection change via `UpdateSummaryLabel()`; added `CollectConfigFromUi(bool syncDevMode = true)` and restored `Orientation` when resetting driver defaults.
+  - Fixed `WinDriverService.ParseDevModeBytes` so `dmDuplex == 0` (unspecified or simplex-only printers such as `Microsoft Print to PDF`) maps to `0` (1-sided) instead of `1` (2-sided long-edge).
+  - Fixed `ReprintHistoryJobAsync` to map booklet `duplex = 3` back to `2` (short-edge), restore `PageRange` (clearing `"Toàn bộ"` / `"Tất cả"`), and fall back to `_repo.GetRequesterById` when the requester filter hides the original requester.
+  - Prevented pipe deadlocks & orphan processes by draining stdout/stderr asynchronously and killing entire process trees on LibreOffice (`DocumentConverterService`) and SumatraPDF (`Win32PrintService`) timeouts.
+  - Hardened `OfficeComPool` and `DocumentConverterService` Word/Excel COM `Open(...)` calls (`ConfirmConversions: false`, `UpdateLinks: 0`, `IgnoreReadOnlyRecommended: true`) to prevent hidden modal hangs, and released `PrintOptions` COM object in `PrintPowerPointDirect`.
+  - Hardened `DeltaSyncService`: recorded `applied_sync_events` **before** moving `.tmp` event files into place to avoid self-echo races, added `_watcher.Error` recovery, and locked `_debounceTimer` against concurrent `FileSystemWatcher` callbacks.
+  - Added `SqliteConnection.ClearAllPools()` before and after restore in `BackupService`.
+  - Fixed `Repository`: excluded `'error'` jobs in `GetRecentRequesters`, upserted existing price rules in `UpdatePriceRule` instead of duplicating rows when `Id == 0`, and applied `LIMIT` **after** accent-insensitive search filtering in `GetPrintJobs`.
+  - Added negative-amount clamps (`OverrideAmount`, `EditPriceValue`, `NewPriceVal`), deterministic `SyncUuid` when adding price rules, and debt confirmation/zero-debt checks in `MarkSelectedRequesterPaid`.
+  - Hardened `TextHelper.SanitizeFilename` against ASCII control chars, trailing dots/spaces, and Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1`–`COM9`, `LPT1`–`LPT9`).
+  - Added double-click guard and `try/catch` to `PrinterTestWindow.BtnSendTestPrint_Click`, added `*.rtf;*.gif;*.tif;*.tiff` to `MainWindow.BtnAddFiles_Click`, fixed double-dispose of `SKBitmap` in `PdfProcessingService.RenderPageToBgr24`, and clamped negative imported student counts in `ExcelSyncService`.
+- Added unit tests for `UpdatePriceRule` upsert, `GetPrintJobs` search-beyond-limit, `TextHelper.SanitizeFilename` edge cases, and simplex-only `DEVMODE` duplex parsing (**44/44 .NET tests** & **31/31 Python tests** passing).
+
+---
+
 ## [3.1.3] - 2027-01-01
 
 ### Fixed

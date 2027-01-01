@@ -6,8 +6,15 @@ namespace QuanLyInAn.Core.Helpers;
 
 public static partial class TextHelper
 {
-    [GeneratedRegex(@"[\\/*?:""<>|]")]
+    [GeneratedRegex(@"[\\/*?:""<>|\x00-\x1F]")]
     private static partial Regex InvalidFilenameCharsRegex();
+
+    private static readonly HashSet<string> ReservedDeviceNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "CON", "PRN", "AUX", "NUL",
+        "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9",
+        "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9"
+    };
 
     public static string RemoveAccents(string? input)
     {
@@ -77,11 +84,15 @@ public static partial class TextHelper
             clean = sb.ToString().Normalize(NormalizationForm.FormC).Replace('đ', 'd').Replace('Đ', 'D');
         }
 
-        string ext = Path.GetExtension(clean);
-        string name = Path.GetFileNameWithoutExtension(clean);
+        string ext = Path.GetExtension(clean).TrimEnd(' ', '.');
+        string name = Path.GetFileNameWithoutExtension(clean).Trim().TrimEnd(' ', '.');
         if (name.Length > maxLen)
-            name = name[..maxLen];
+            name = name[..maxLen].TrimEnd(' ', '.');
+        if (string.IsNullOrWhiteSpace(name))
+            name = "TaiLieu";
+        if (ReservedDeviceNames.Contains(name))
+            name = $"_{name}";
 
-        return $"{name}{ext}";
+        return string.IsNullOrEmpty(ext) ? name : $"{name}.{ext.TrimStart('.')}";
     }
 }

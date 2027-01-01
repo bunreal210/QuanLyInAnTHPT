@@ -443,17 +443,20 @@ public sealed class Win32PrintService
         if (proc == null)
             return (false, "Không thể khởi chạy tiến trình SumatraPDF.");
 
+        var outTask = proc.StandardOutput.ReadToEndAsync();
+        var errTask = proc.StandardError.ReadToEndAsync();
         if (!proc.WaitForExit(90000))
         {
-            try { proc.Kill(); } catch { }
+            try { proc.Kill(entireProcessTree: true); } catch { }
             return (false, "Quá thời gian chờ gửi lệnh in (Timeout).");
         }
+        Task.WaitAll([outTask, errTask], 2000);
 
         if (proc.ExitCode == 0)
             return (true, $"Đã gửi thành công lệnh in (SumatraPDF: {printSettings}) tới máy in: {printerName}");
 
         // Do NOT silently fall back to bare -print-to / ShellExecute printto because that drops ALL user print settings!
-        string err = proc.StandardError.ReadToEnd();
+        string err = errTask.IsCompletedSuccessfully ? errTask.Result : string.Empty;
         return (false, string.IsNullOrWhiteSpace(err)
             ? $"SumatraPDF thất bại với mã lỗi {proc.ExitCode}. Hãy chuyển Động cơ in sang 'Windows Driver GDI' trong Cài đặt để áp dụng đầy đủ cấu hình."
             : err);

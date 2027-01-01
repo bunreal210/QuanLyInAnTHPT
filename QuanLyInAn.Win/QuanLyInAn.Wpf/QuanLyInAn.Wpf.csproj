@@ -10,7 +10,7 @@
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AssemblyName>QuanLyInAn</AssemblyName>
     <Product>Quản Lý In Ấn THPT</Product>
-    <Version>3.1.3</Version>
+    <Version>3.1.4</Version>
     <Authors>Phạm Công Vinh</Authors>
     <SatelliteResourceLanguages>en;vi</SatelliteResourceLanguages>
     <TieredCompilation>true</TieredCompilation>

@@ -54,6 +54,7 @@ public sealed class BackupService
             }
 
             string dbPath = _db.DatabasePath;
+            SqliteConnection.ClearAllPools();
             if (File.Exists(dbPath))
                 File.Copy(dbPath, dbPath + ".pre_restore", overwrite: true);
 
@@ -63,6 +64,7 @@ public sealed class BackupService
                 source.Open();
                 source.BackupDatabase(dest);
             }
+            SqliteConnection.ClearAllPools();
 
             _db.Initialize();
             return (true, $"Đã khôi phục thành công CSDL từ: {Path.GetFileName(backupPath)}");

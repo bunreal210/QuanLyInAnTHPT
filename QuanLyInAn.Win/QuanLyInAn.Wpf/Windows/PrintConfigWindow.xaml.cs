@@ -184,7 +184,7 @@ public partial class PrintConfigWindow : Window
         UpdateSummaryLabel();
     }
 
-    private PrintConfigModel CollectConfigFromUi()
+    private PrintConfigModel CollectConfigFromUi(bool syncDevMode = true)
     {
         var pItem = CbPaper.SelectedItem as DriverPaperInfo;
         var tItem = CbTray.SelectedItem as DriverBinInfo;
@@ -206,7 +206,8 @@ public partial class PrintConfigWindow : Window
         string orientation = GetSelectedTag(CbOrientation, "auto");
 
         byte[]? syncedDm = _devModeBytes;
-        if (!string.IsNullOrWhiteSpace(_printerName))
+        string driverSummary = "";
+        if (syncDevMode && !string.IsNullOrWhiteSpace(_printerName))
         {
             syncedDm = _winDriver.UpdateDevModeBytes(_printerName, _devModeBytes, new DevModeOverrides
             {
@@ -221,6 +222,7 @@ public partial class PrintConfigWindow : Window
                 Staple = staple,
                 Orientation = orientation is "portrait" or "landscape" ? orientation : null
             }) ?? _devModeBytes;
+            driverSummary = _winDriver.FormatDriverSummary(_printerName, syncedDm, _caps);
         }
 
         return new PrintConfigModel
@@ -248,10 +250,8 @@ public partial class PrintConfigWindow : Window
             Orientation = orientation,
             PrintEngine = GetSelectedTag(CbPrintEngine, "gdi"),
             DevModeBytes = syncedDm,
-            DevModeB64 = WinDriverService.SerializeDevMode(syncedDm),
-            DriverSummary = !string.IsNullOrWhiteSpace(_printerName)
-                ? _winDriver.FormatDriverSummary(_printerName, syncedDm, _caps)
-                : ""
+            DevModeB64 = syncDevMode ? WinDriverService.SerializeDevMode(syncedDm) : "",
+            DriverSummary = driverSummary
         };
     }
 
@@ -263,7 +263,7 @@ public partial class PrintConfigWindow : Window
             return;
         }
 
-        var cfg = CollectConfigFromUi();
+        var cfg = CollectConfigFromUi(syncDevMode: false);
         byte[]? prepared = _winDriver.UpdateDevModeBytes(_printerName, _devModeBytes, new DevModeOverrides
         {
             PaperCode = cfg.PaperCode,
@@ -311,7 +311,7 @@ public partial class PrintConfigWindow : Window
         if (_devModeBytes != null)
         {
             var parsed = WinDriverService.ParseDevModeBytes(_devModeBytes, _caps);
-            var cfg = CollectConfigFromUi();
+            var cfg = CollectConfigFromUi(syncDevMode: false);
             cfg.Paper = parsed.CanonicalPaper;
             cfg.PaperCode = parsed.PaperCode;
             cfg.TrayCode = parsed.TrayCode;
@@ -322,6 +322,8 @@ public partial class PrintConfigWindow : Window
             cfg.Copies = parsed.Copies;
             cfg.Collate = parsed.Collate;
             cfg.Staple = WinDriverService.ReadStapleFromDevMode(_printerName, _devModeBytes);
+            if (parsed.Orientation is "portrait" or "landscape")
+                cfg.Orientation = parsed.Orientation;
             ApplyConfigToUi(cfg);
         }
     }
@@ -520,7 +522,7 @@ public partial class PrintConfigWindow : Window
     private void UpdateSummaryLabel()
     {
         if (TxtSummary == null) return;
-        var cfg = CollectConfigFromUi();
+        var cfg = CollectConfigFromUi(syncDevMode: false);
         string dup = cfg.Duplex == 1 ? "2 mặt dài" : (cfg.Duplex == 2 ? "2 mặt ngắn" : "1 mặt");
         string col = cfg.Color == 1 ? "In màu" : "Đen trắng";
         string lay = cfg.LayoutMode == "booklet" ? "Booklet" : (cfg.LayoutMode == "2up" ? "2-Up" : "Chuẩn");

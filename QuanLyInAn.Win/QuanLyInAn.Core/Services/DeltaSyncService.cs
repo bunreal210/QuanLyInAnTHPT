@@ -12,6 +12,7 @@ public sealed class DeltaSyncService : IDisposable
     private readonly DatabaseService _db;
     private readonly Repository _repo;
     private readonly object _syncLock = new();
+    private readonly object _timerLock = new();
     private FileSystemWatcher? _watcher;
     private Timer? _debounceTimer;
     private bool _disposed;
@@ -84,12 +85,11 @@ public sealed class DeltaSyncService : IDisposable
         string targetPath = Path.Combine(eventsDir, fileName);
         string tmpPath = targetPath + ".tmp";
 
+        // Record as applied BEFORE moving into place so FileSystemWatcher cannot race & re-apply our own event
+        RecordAppliedEvent(ev.EventId, ev.SourceMachine, ev.EventType);
         string json = JsonSerializer.Serialize(ev, JsonOpts);
         File.WriteAllText(tmpPath, json);
         File.Move(tmpPath, targetPath, overwrite: true);
-
-        // Mark as already applied locally so watcher won't re-apply our own event
-        RecordAppliedEvent(ev.EventId, ev.SourceMachine, ev.EventType);
         string actionName = ev.EventType switch
         {
             "job.upsert" => "lượt in mới",
@@ -122,6 +122,11 @@ public sealed class DeltaSyncService : IDisposable
         _watcher.Created += (_, _) => ScheduleDebouncedSync();
         _watcher.Renamed += (_, _) => ScheduleDebouncedSync();
         _watcher.Changed += (_, _) => ScheduleDebouncedSync();
+        _watcher.Error += (_, args) =>
+        {
+            SyncActivityLogged?.Invoke($"Kết nối thư mục đồng bộ tạm gián đoạn: {args.GetException()?.Message}");
+            ScheduleDebouncedSync();
+        };
         _watcher.EnableRaisingEvents = true;
 
         SyncActivityLogged?.Invoke($"Đang tự động theo dõi thư mục đồng bộ: {cloudFolder}");
@@ -135,21 +140,27 @@ public sealed class DeltaSyncService : IDisposable
             _watcher.Dispose();
             _watcher = null;
         }
-        _debounceTimer?.Dispose();
-        _debounceTimer = null;
+        lock (_timerLock)
+        {
+            _debounceTimer?.Dispose();
+            _debounceTimer = null;
+        }
     }
 
     private void ScheduleDebouncedSync()
     {
-        _debounceTimer?.Dispose();
-        _debounceTimer = new Timer(_ =>
+        lock (_timerLock)
         {
-            try
+            _debounceTimer?.Dispose();
+            _debounceTimer = new Timer(_ =>
             {
-                SyncNow();
-            }
-            catch { }
-        }, null, 450, Timeout.Infinite);
+                try
+                {
+                    SyncNow();
+                }
+                catch { }
+            }, null, 450, Timeout.Infinite);
+        }
     }
 
     public (bool Success, int AppliedCount, string Message) SyncNow(string? cloudFolder = null)

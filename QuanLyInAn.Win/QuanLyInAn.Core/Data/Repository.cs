@@ -212,7 +212,7 @@ public sealed class Repository
             INNER JOIN (
                 SELECT requester_id, MAX(created_at) AS last_used
                 FROM print_jobs
-                WHERE requester_id IS NOT NULL AND status != 'cancelled'
+                WHERE requester_id IS NOT NULL AND status NOT IN ('cancelled', 'error')
                 GROUP BY requester_id
                 ORDER BY last_used DESC
                 LIMIT @limit
@@ -294,11 +294,30 @@ public sealed class Repository
         }
         else
         {
-            rule.Id = conn.ExecuteScalar<long>("""
-                INSERT INTO price_rules (sync_uuid, printer_id, paper, color, duplex, price_per_unit, unit_type, updated_at)
-                VALUES (@SyncUuid, @PrinterId, @Paper, @Color, @Duplex, @PricePerUnit, @UnitType, @UpdatedAt);
-                SELECT last_insert_rowid();
+            var existingId = conn.ExecuteScalar<long?>("""
+                SELECT id FROM price_rules
+                WHERE ((@PrinterId IS NULL AND printer_id IS NULL) OR printer_id = @PrinterId)
+                  AND UPPER(paper) = UPPER(@Paper)
+                  AND color = @Color AND duplex = @Duplex AND unit_type = @UnitType
+                LIMIT 1;
                 """, rule);
+            if (existingId.HasValue)
+            {
+                rule.Id = existingId.Value;
+                conn.Execute("""
+                    UPDATE price_rules
+                    SET sync_uuid = @SyncUuid, price_per_unit = @PricePerUnit, updated_at = @UpdatedAt
+                    WHERE id = @Id;
+                    """, rule);
+            }
+            else
+            {
+                rule.Id = conn.ExecuteScalar<long>("""
+                    INSERT INTO price_rules (sync_uuid, printer_id, paper, color, duplex, price_per_unit, unit_type, updated_at)
+                    VALUES (@SyncUuid, @PrinterId, @Paper, @Color, @Duplex, @PricePerUnit, @UnitType, @UpdatedAt);
+                    SELECT last_insert_rowid();
+                    """, rule);
+            }
         }
 
         if (emitSyncEvent)
@@ -594,8 +613,13 @@ public sealed class Repository
             sql += " AND j.machine_name = @machineFilter";
             parameters.Add("machineFilter", machineFilter);
         }
-        sql += " ORDER BY j.id DESC LIMIT @limit";
-        parameters.Add("limit", limit);
+        bool hasSearch = !string.IsNullOrWhiteSpace(search);
+        sql += " ORDER BY j.id DESC";
+        if (!hasSearch)
+        {
+            sql += " LIMIT @limit";
+            parameters.Add("limit", limit);
+        }
 
         var rows = conn.Query<PrintJob>(sql, parameters).ToList();
         foreach (var j in rows)
@@ -608,7 +632,7 @@ public sealed class Repository
                 j.SheetsA4Cover = a4Cov;
             }
         }
-        if (!string.IsNullOrWhiteSpace(search))
+        if (hasSearch)
         {
             string clean = TextHelper.RemoveAccents(search);
             rows = rows.Where(j =>
@@ -616,7 +640,9 @@ public sealed class Repository
                 TextHelper.RemoveAccents(j.RequesterName).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
                 TextHelper.RemoveAccents(j.PrinterName).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
                 TextHelper.RemoveAccents(j.RelatedClasses).Contains(clean, StringComparison.OrdinalIgnoreCase) ||
-                TextHelper.RemoveAccents(j.Paper).Contains(clean, StringComparison.OrdinalIgnoreCase)).ToList();
+                TextHelper.RemoveAccents(j.Paper).Contains(clean, StringComparison.OrdinalIgnoreCase))
+                .Take(limit)
+                .ToList();
         }
         return rows;
     }

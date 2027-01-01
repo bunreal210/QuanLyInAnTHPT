@@ -521,7 +521,7 @@ public sealed class ExcelSyncService
                     if (string.IsNullOrWhiteSpace(name)) continue;
 
                     int? grade = int.TryParse(new string(row.Cell(1).GetString().Where(char.IsDigit).ToArray()), out int g) ? g : null;
-                    int count = int.TryParse(row.Cell(3).GetString().Trim(), out int sc) ? sc : 45;
+                    int count = int.TryParse(row.Cell(3).GetString().Trim(), out int sc) ? Math.Max(0, sc) : 45;
                     string note = row.Cell(4).GetString().Trim();
 
                     _repo.UpsertRequester(new Requester

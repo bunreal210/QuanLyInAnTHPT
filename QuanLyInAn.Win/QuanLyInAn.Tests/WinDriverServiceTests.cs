@@ -174,6 +174,21 @@ public class WinDriverServiceTests : IDisposable
         Assert.Equal("sumatra", repo.GetSetting("print_engine", ""));
     }
 
+    [Fact]
+    public void ParseDevModeBytes_SimplexOnlyPrinter_ReturnsDuplexZero()
+    {
+        var printers = _winDriver.ListWindowsPrinters(forceRefresh: true);
+        var pdfPrinter = printers.FirstOrDefault(p => p.WindowsName.Contains("Microsoft Print to PDF", StringComparison.OrdinalIgnoreCase));
+        if (pdfPrinter == null) return;
+
+        var caps = _winDriver.GetPrinterCapabilities(pdfPrinter.WindowsName, forceRefresh: true);
+        Assert.False(caps.DuplexSupported);
+        Assert.NotNull(caps.DefaultDevModeBytes);
+
+        var parsed = WinDriverService.ParseDevModeBytes(caps.DefaultDevModeBytes, caps);
+        Assert.Equal(0, parsed.Duplex);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, true); } catch { }

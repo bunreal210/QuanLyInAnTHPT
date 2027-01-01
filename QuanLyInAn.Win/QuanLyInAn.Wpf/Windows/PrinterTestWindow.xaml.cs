@@ -132,31 +132,46 @@ public partial class PrinterTestWindow : Window
     private async void BtnSendTestPrint_Click(object sender, RoutedEventArgs e)
     {
         if (CbPrinters.SelectedItem is not WindowsPrinterInfo p) return;
-        EnsureSamplePdf();
+        var btn = sender as Button;
+        if (btn != null && !btn.IsEnabled) return;
+        if (btn != null) btn.IsEnabled = false;
 
-        string paper = (CbTestPaper.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "A4";
-        int duplex = int.TryParse((CbTestDuplex.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out int d) ? d : 1;
-        int color = int.TryParse((CbTestColor.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out int c) ? c : 0;
-        int copies = int.TryParse(TxtCopies.Text.Trim(), out int cp) ? Math.Clamp(cp, 1, 5) : 1;
-        string engine = (CbEngine.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "gdi";
+        try
+        {
+            EnsureSamplePdf();
 
-        Log($"Đang gửi lệnh in thử ({engine.ToUpperInvariant()}) tới [{p.WindowsName}]...");
-        var res = await Task.Run(() => _printService.PrintPdfDocument(
-            printerName: p.WindowsName,
-            pdfPath: _testPdfPath,
-            engine: engine,
-            devModeBytes: _currentDevModeBytes,
-            paper: paper,
-            duplex: duplex,
-            color: color,
-            copies: copies,
-            collate: true,
-            docTitle: "QuanLyInAn Test Page"));
+            string paper = (CbTestPaper.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "A4";
+            int duplex = int.TryParse((CbTestDuplex.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out int d) ? d : 1;
+            int color = int.TryParse((CbTestColor.SelectedItem as ComboBoxItem)?.Tag?.ToString(), out int c) ? c : 0;
+            int copies = int.TryParse(TxtCopies.Text.Trim(), out int cp) ? Math.Clamp(cp, 1, 5) : 1;
+            string engine = (CbEngine.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "gdi";
 
-        if (res.Success)
-            Log($"✅ THÀNH CÔNG: {res.Message}");
-        else
-            Log($"❌ LỖI: {res.Error}");
+            Log($"Đang gửi lệnh in thử ({engine.ToUpperInvariant()}) tới [{p.WindowsName}]...");
+            var res = await Task.Run(() => _printService.PrintPdfDocument(
+                printerName: p.WindowsName,
+                pdfPath: _testPdfPath,
+                engine: engine,
+                devModeBytes: _currentDevModeBytes,
+                paper: paper,
+                duplex: duplex,
+                color: color,
+                copies: copies,
+                collate: true,
+                docTitle: "QuanLyInAn Test Page"));
+
+            if (res.Success)
+                Log($"✅ THÀNH CÔNG: {res.Message}");
+            else
+                Log($"❌ LỖI: {res.Error}");
+        }
+        catch (Exception ex)
+        {
+            Log($"❌ LỖI NGOẠI LỆ: {ex.Message}");
+        }
+        finally
+        {
+            if (btn != null) btn.IsEnabled = true;
+        }
     }
 
     private void BtnOpenWinDialog_Click(object sender, RoutedEventArgs e)
