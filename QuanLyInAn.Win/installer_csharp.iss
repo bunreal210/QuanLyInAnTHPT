@@ -1,6 +1,6 @@
 ; Inno Setup Script for Windows 10 & Windows 11 Native Edition (.NET 8 + WPF)
 #define MyAppName "Quản Lý In Ấn THPT"
-#define MyAppVersion "3.1.2"
+#define MyAppVersion "3.1.3"
 #define MyAppPublisher "Phạm Công Vinh - Trường THPT Bắc Đông Quan"
 #define MyAppExeName "QuanLyInAn.exe"
 

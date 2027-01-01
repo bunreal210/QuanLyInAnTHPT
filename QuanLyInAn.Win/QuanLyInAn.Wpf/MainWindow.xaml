@@ -626,7 +626,22 @@
                                                 <ComboBoxItem Content="100% (Actual)" Tag="actual" />
                                                 <ComboBoxItem Content="Tùy chỉnh %" Tag="custom" />
                                             </ComboBox>
-                                            <CheckBox Grid.Column="3" Content="Chia bộ" IsChecked="{Binding Collate}" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBox Width="52" Text="{Binding ScalePercent, UpdateSourceTrigger=PropertyChanged}" Margin="0,0,4,0" ToolTip="Tỷ lệ phóng to/thu nhỏ (%)"
+                                                         HorizontalContentAlignment="Center">
+                                                    <TextBox.Style>
+                                                        <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ScaleMode}" Value="custom">
+                                                                    <Setter Property="Visibility" Value="Visible" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBox.Style>
+                                                </TextBox>
+                                                <CheckBox Content="Chia bộ" IsChecked="{Binding Collate}" VerticalAlignment="Center" />
+                                            </StackPanel>
                                         </Grid>
 
                                         <!-- Hàng 9: Số bản & Khoảng trang -->

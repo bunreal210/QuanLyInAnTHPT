@@ -355,6 +355,25 @@ public sealed class DatabaseService
             ins.ExecuteNonQuery();
         }
 
+        // One-time migration: switch legacy 'sumatra' default to 'gdi' so Windows Driver DEVMODE/Staple/Preferences are honored
+        using (var chkMig = conn.CreateCommand())
+        {
+            chkMig.Transaction = tx;
+            chkMig.CommandText = "SELECT value FROM settings WHERE key = 'migrated_gdi_engine_v313' LIMIT 1;";
+            if (chkMig.ExecuteScalar() == null)
+            {
+                using var updEng = conn.CreateCommand();
+                updEng.Transaction = tx;
+                updEng.CommandText = "UPDATE settings SET value = 'gdi', updated_at = CURRENT_TIMESTAMP WHERE key = 'print_engine' AND lower(value) = 'sumatra';";
+                updEng.ExecuteNonQuery();
+
+                using var markMig = conn.CreateCommand();
+                markMig.Transaction = tx;
+                markMig.CommandText = "INSERT OR REPLACE INTO settings (key, value) VALUES ('migrated_gdi_engine_v313', '1');";
+                markMig.ExecuteNonQuery();
+            }
+        }
+
         // 3. Default price rules
         using (var check = conn.CreateCommand())
         {

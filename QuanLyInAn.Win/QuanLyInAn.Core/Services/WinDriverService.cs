@@ -1,8 +1,12 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Drawing.Printing;
+using System.IO;
+using System.Printing;
+using System.Printing.Interop;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Xml;
 using QuanLyInAn.Core.Helpers;
 using QuanLyInAn.Core.Models;
 
@@ -196,11 +200,53 @@ public sealed class WinDriverService
         if (string.IsNullOrWhiteSpace(printerName))
             return null;
 
+        // 1. Prefer user's saved Windows Printing Preferences via PrintTicketConverter (accurate on V3 & V4 drivers)
+        try
+        {
+            using var server = new LocalPrintServer();
+            using var queue = server.GetPrintQueue(printerName);
+            using var conv = new PrintTicketConverter(printerName, queue.ClientPrintSchemaVersion);
+            byte[]? ptDm = conv.ConvertPrintTicketToDevMode(queue.UserPrintTicket, BaseDevModeType.UserDefault);
+            if (ptDm is { Length: > 0 } && ptDm.Length >= Marshal.SizeOf<DEVMODEW>())
+                return ptDm;
+        }
+        catch { }
+
         if (!OpenPrinter(printerName, out nint hPrinter, nint.Zero))
             return null;
 
         try
         {
+            // 2. Fallback: PRINTER_INFO_2.pDevMode (system/saved printer defaults)
+            GetPrinter(hPrinter, 2, nint.Zero, 0, out int needed);
+            if (needed > 0)
+            {
+                nint pInfo = Marshal.AllocHGlobal(needed);
+                try
+                {
+                    if (GetPrinter(hPrinter, 2, pInfo, needed, out _))
+                    {
+                        var info = Marshal.PtrToStructure<PRINTER_INFO_2>(pInfo);
+                        if (info.pDevMode != nint.Zero)
+                        {
+                            var dmHead = Marshal.PtrToStructure<DEVMODEW>(info.pDevMode);
+                            int total = dmHead.dmSize + dmHead.dmDriverExtra;
+                            if (total >= Marshal.SizeOf<DEVMODEW>())
+                            {
+                                byte[] saved = new byte[total];
+                                Marshal.Copy(info.pDevMode, saved, 0, total);
+                                return saved;
+                            }
+                        }
+                    }
+                }
+                finally
+                {
+                    Marshal.FreeHGlobal(pInfo);
+                }
+            }
+
+            // 3. Fallback: DocumentProperties(DM_OUT_BUFFER) driver default
             int size = DocumentProperties(nint.Zero, hPrinter, printerName, nint.Zero, nint.Zero, 0);
             if (size <= 0)
                 return null;
@@ -333,6 +379,8 @@ public sealed class WinDriverService
         int dmExtraSize = (int)QueryDword(printerName, portName, DC_EXTRA, 0);
 
         byte[]? defaultDm = GetDefaultDevModeBytes(printerName);
+        if (!stapleSupported)
+            stapleSupported = CheckPrintTicketStapleSupported(printerName);
         var caps = new PrinterCapabilities
         {
             PrinterName = printerName,
@@ -356,7 +404,10 @@ public sealed class WinDriverService
             DefaultDevModeBytes = defaultDm
         };
         if (defaultDm != null)
+        {
             caps.DefaultParsed = ParseDevModeBytes(defaultDm, caps);
+            caps.DefaultParsed.Staple = ReadStapleFromDevMode(printerName, defaultDm);
+        }
 
         _capsCache[printerName] = caps;
         return caps;
@@ -492,6 +543,16 @@ public sealed class WinDriverService
             return null;
 
         byte[] workBuf = (byte[])validDm.Clone();
+
+        // Check if this is a V4 driver (embedded PrintTicket XML inside dmDriverExtra)
+        bool isV4Driver = IsV4DevMode(workBuf);
+
+        // Apply Staple (and V4 PrintTicket settings) BEFORE public DEVMODEW overrides so vendor dmDriverExtra stays valid
+        if (overrides != null && (overrides.Staple.HasValue || isV4Driver))
+        {
+            workBuf = ApplyPrintTicketOverrides(printerName, workBuf, overrides, isV4Driver);
+        }
+
         if (overrides != null)
         {
             DEVMODEW dm = BytesToStruct<DEVMODEW>(workBuf);
@@ -616,6 +677,9 @@ public sealed class WinDriverService
         if (!string.IsNullOrEmpty(parsed.BinName)) parts.Add($"Khay: {parsed.BinName}");
         if (!string.IsNullOrEmpty(parsed.MediaTypeName)) parts.Add(parsed.MediaTypeName);
         if (parsed.ResolutionDpi > 0) parts.Add($"{parsed.ResolutionDpi} dpi");
+        int stapleVal = parsed.Staple > 0 ? parsed.Staple : ReadStapleFromDevMode(printerName, dmBytes);
+        if (stapleVal > 0)
+            parts.Add(stapleVal == 1 ? "1 ghim góc" : (stapleVal == 2 ? "2 ghim gáy" : "Ghim giữa"));
         if (HasCustomDriverExtra(printerName, dmBytes)) parts.Add("✨ Finisher/Driver nâng cao");
         return string.Join(" | ", parts);
     }
@@ -647,6 +711,7 @@ public sealed class WinDriverService
                 byte[] newBytes = new byte[inBytes.Length];
                 Marshal.Copy(outPtr, newBytes, 0, newBytes.Length);
                 var parsed = ParseDevModeBytes(newBytes, caps);
+                parsed.Staple = ReadStapleFromDevMode(printerName, newBytes);
                 bool customExtra = HasCustomDriverExtra(printerName, newBytes);
 
                 return new DevModeDialogResult
@@ -768,6 +833,7 @@ public sealed class WinDriverService
                             dmBytesOut = new byte[copySize];
                             Marshal.Copy(pMode, dmBytesOut, 0, copySize);
                             parsed = ParseDevModeBytes(dmBytesOut, caps);
+                            parsed.Staple = ReadStapleFromDevMode(chosenPrinter, dmBytesOut);
                             if (parsed.Copies > 0)
                                 chosenCopies = parsed.Copies;
                         }
@@ -803,6 +869,7 @@ public sealed class WinDriverService
                 ResolutionDpi = parsed.ResolutionDpi,
                 Orientation = !string.IsNullOrEmpty(parsed.Orientation) ? parsed.Orientation : "auto",
                 Collate = parsed.Collate,
+                Staple = parsed.Staple,
                 PageRange = pageRange,
                 DevModeBytes = dmBytesOut,
                 DevModeB64 = SerializeDevMode(dmBytesOut),
@@ -846,6 +913,7 @@ public sealed class WinDriverService
         var merged = overrides ?? new DevModeOverrides();
         merged.Copies = hwCopies;
         merged.Collate = collate;
+        merged.Scale = 100; // App handles fit/shrink/actual/custom scaling in GDI so prevent driver double-scaling
         if (orientationMode is "portrait" or "landscape")
         {
             merged.Orientation = orientationMode;
@@ -937,108 +1005,133 @@ public sealed class WinDriverService
             int totalWork = totalPages * swLoops;
             int workIdx = 0;
 
-            for (int loop = 0; loop < swLoops; loop++)
+            void RenderAndSendPage(int pageIdx)
             {
+                var (pageWpt, pageHpt) = _pdfService.GetPageSizePoints(pdfPath, pageIdx);
+                bool pageIsLandscape = pageWpt > pageHpt;
+                bool rotate90 = orientationMode == "auto" && (pageIsLandscape != sheetIsLandscape);
+
+                double contentWpt = rotate90 ? pageHpt : pageWpt;
+                double contentHpt = rotate90 ? pageWpt : pageHpt;
+
+                var (srcW, srcH, rawBgr) = _pdfService.RenderPageToBgr24(pdfPath, pageIdx, effDpi, rotate90);
+                if (forceMonochromePixels)
+                    ConvertBgr24ToGrayscaleInPlace(rawBgr, srcW, srcH);
+
+                double naturalWpx = contentWpt / 72.0 * dpiX;
+                double naturalHpx = contentHpt / 72.0 * dpiY;
+
+                double dstWDouble, dstHDouble;
+                if (scaleMode == "actual")
+                {
+                    dstWDouble = naturalWpx;
+                    dstHDouble = naturalHpx;
+                }
+                else if (scaleMode == "custom")
+                {
+                    double factor = Math.Clamp(scalePercent, 10, 400) / 100.0;
+                    dstWDouble = naturalWpx * factor;
+                    dstHDouble = naturalHpx * factor;
+                }
+                else if (scaleMode == "shrink")
+                {
+                    double ratio = Math.Min(Math.Min(horzRes / naturalWpx, vertRes / naturalHpx), 1.0);
+                    dstWDouble = naturalWpx * ratio;
+                    dstHDouble = naturalHpx * ratio;
+                }
+                else
+                {
+                    double ratio = Math.Min(horzRes / naturalWpx, vertRes / naturalHpx);
+                    dstWDouble = naturalWpx * ratio;
+                    dstHDouble = naturalHpx * ratio;
+                }
+
+                int dstW = Math.Max(1, (int)Math.Round(dstWDouble));
+                int dstH = Math.Max(1, (int)Math.Round(dstHDouble));
+                int dstX, dstY;
+                if (scaleMode is "actual" or "custom")
+                {
+                    // Align to physical sheet center so 100% actual pages keep exact original margins
+                    dstX = (physW - dstW) / 2 - offX;
+                    dstY = (physH - dstH) / 2 - offY;
+                }
+                else
+                {
+                    // Center strictly within the printable area so nothing is clipped
+                    dstX = Math.Max(0, (horzRes - dstW) / 2);
+                    dstY = Math.Max(0, (vertRes - dstH) / 2);
+                }
+
+                var bmi = new BITMAPINFO
+                {
+                    bmiHeader = new BITMAPINFOHEADER
+                    {
+                        biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
+                        biWidth = srcW,
+                        biHeight = -srcH, // top-down DIB
+                        biPlanes = 1,
+                        biBitCount = 24,
+                        biCompression = BI_RGB,
+                        biSizeImage = (uint)rawBgr.Length
+                    }
+                };
+
+                if (StartPage(hdc) <= 0)
+                    throw new InvalidOperationException($"StartPage thất bại tại trang {pageIdx + 1}");
+
+                SetStretchBltMode(hdc, HALFTONE);
+                int drawn = StretchDIBits(
+                    hdc,
+                    dstX, dstY, dstW, dstH,
+                    0, 0, srcW, srcH,
+                    rawBgr, ref bmi, DIB_RGB_COLORS, SRCCOPY);
+
+                if (drawn == 0)
+                {
+                    EndPage(hdc);
+                    throw new InvalidOperationException($"StretchDIBits thất bại tại trang {pageIdx + 1}");
+                }
+
+                if (EndPage(hdc) <= 0)
+                    throw new InvalidOperationException($"EndPage thất bại tại trang {pageIdx + 1}");
+
+                pagesSent++;
+                workIdx++;
+                onPageProgress?.Invoke(workIdx, totalWork);
+            }
+
+            if (swLoops > 1 && !collate)
+            {
+                // Uncollated software copies: [1,1,2,2]
                 for (int pageIdx = 0; pageIdx < totalPages; pageIdx++)
                 {
-                    if (cancellationToken.IsCancellationRequested)
+                    for (int loop = 0; loop < swLoops; loop++)
                     {
-                        AbortDoc(hdc);
-                        docStarted = false;
-                        return new GdiPrintResult { Success = false, Cancelled = true, Error = "Đã hủy lệnh in." };
-                    }
-
-                    var (pageWpt, pageHpt) = _pdfService.GetPageSizePoints(pdfPath, pageIdx);
-                    bool pageIsLandscape = pageWpt > pageHpt;
-                    bool rotate90 = orientationMode == "auto" && (pageIsLandscape != sheetIsLandscape);
-
-                    double contentWpt = rotate90 ? pageHpt : pageWpt;
-                    double contentHpt = rotate90 ? pageWpt : pageHpt;
-
-                    var (srcW, srcH, rawBgr) = _pdfService.RenderPageToBgr24(pdfPath, pageIdx, effDpi, rotate90);
-                    if (forceMonochromePixels)
-                        ConvertBgr24ToGrayscaleInPlace(rawBgr, srcW, srcH);
-
-                    double naturalWpx = contentWpt / 72.0 * dpiX;
-                    double naturalHpx = contentHpt / 72.0 * dpiY;
-
-                    double dstWDouble, dstHDouble;
-                    if (scaleMode == "actual")
-                    {
-                        dstWDouble = naturalWpx;
-                        dstHDouble = naturalHpx;
-                    }
-                    else if (scaleMode == "custom")
-                    {
-                        double factor = Math.Clamp(scalePercent, 10, 400) / 100.0;
-                        dstWDouble = naturalWpx * factor;
-                        dstHDouble = naturalHpx * factor;
-                    }
-                    else if (scaleMode == "shrink")
-                    {
-                        double ratio = Math.Min(Math.Min(horzRes / naturalWpx, vertRes / naturalHpx), 1.0);
-                        dstWDouble = naturalWpx * ratio;
-                        dstHDouble = naturalHpx * ratio;
-                    }
-                    else
-                    {
-                        double ratio = Math.Min(horzRes / naturalWpx, vertRes / naturalHpx);
-                        dstWDouble = naturalWpx * ratio;
-                        dstHDouble = naturalHpx * ratio;
-                    }
-
-                    int dstW = Math.Max(1, (int)Math.Round(dstWDouble));
-                    int dstH = Math.Max(1, (int)Math.Round(dstHDouble));
-                    int dstX, dstY;
-                    if (scaleMode is "actual" or "custom")
-                    {
-                        // Align to physical sheet center so 100% actual pages keep exact original margins
-                        dstX = (physW - dstW) / 2 - offX;
-                        dstY = (physH - dstH) / 2 - offY;
-                    }
-                    else
-                    {
-                        // Center strictly within the printable area so nothing is clipped
-                        dstX = Math.Max(0, (horzRes - dstW) / 2);
-                        dstY = Math.Max(0, (vertRes - dstH) / 2);
-                    }
-
-                    var bmi = new BITMAPINFO
-                    {
-                        bmiHeader = new BITMAPINFOHEADER
+                        if (cancellationToken.IsCancellationRequested)
                         {
-                            biSize = (uint)Marshal.SizeOf<BITMAPINFOHEADER>(),
-                            biWidth = srcW,
-                            biHeight = -srcH, // top-down DIB
-                            biPlanes = 1,
-                            biBitCount = 24,
-                            biCompression = BI_RGB,
-                            biSizeImage = (uint)rawBgr.Length
+                            AbortDoc(hdc);
+                            docStarted = false;
+                            return new GdiPrintResult { Success = false, Cancelled = true, Error = "Đã hủy lệnh in." };
                         }
-                    };
-
-                    if (StartPage(hdc) <= 0)
-                        throw new InvalidOperationException($"StartPage thất bại tại trang {pageIdx + 1}");
-
-                    SetStretchBltMode(hdc, HALFTONE);
-                    int drawn = StretchDIBits(
-                        hdc,
-                        dstX, dstY, dstW, dstH,
-                        0, 0, srcW, srcH,
-                        rawBgr, ref bmi, DIB_RGB_COLORS, SRCCOPY);
-
-                    if (drawn == 0)
-                    {
-                        EndPage(hdc);
-                        throw new InvalidOperationException($"StretchDIBits thất bại tại trang {pageIdx + 1}");
+                        RenderAndSendPage(pageIdx);
                     }
-
-                    if (EndPage(hdc) <= 0)
-                        throw new InvalidOperationException($"EndPage thất bại tại trang {pageIdx + 1}");
-
-                    pagesSent++;
-                    workIdx++;
-                    onPageProgress?.Invoke(workIdx, totalWork);
+                }
+            }
+            else
+            {
+                // Collated software copies (or single loop with hardware copies): [1,2,1,2]
+                for (int loop = 0; loop < swLoops; loop++)
+                {
+                    for (int pageIdx = 0; pageIdx < totalPages; pageIdx++)
+                    {
+                        if (cancellationToken.IsCancellationRequested)
+                        {
+                            AbortDoc(hdc);
+                            docStarted = false;
+                            return new GdiPrintResult { Success = false, Cancelled = true, Error = "Đã hủy lệnh in." };
+                        }
+                        RenderAndSendPage(pageIdx);
+                    }
                 }
             }
 
@@ -1048,6 +1141,7 @@ public sealed class WinDriverService
                 docStarted = false;
             }
 
+            string appliedSummary = FormatDriverSummary(printerName, finalDm, caps);
             return new GdiPrintResult
             {
                 Success = true,
@@ -1055,7 +1149,7 @@ public sealed class WinDriverService
                 PagesSent = pagesSent,
                 CopiesHw = hwCopies,
                 DriverExtraUsed = HasCustomDriverExtra(printerName, finalDm),
-                Message = $"Đã gửi {pagesSent} trang x {hwCopies} bản qua Windows Driver GDI tới '{printerName}'."
+                Message = $"Đã gửi {pagesSent} trang x {hwCopies} bản ({appliedSummary}) tới '{printerName}'."
             };
         }
         catch (Exception ex)
@@ -1074,6 +1168,166 @@ public sealed class WinDriverService
         finally
         {
             DeleteDC(hdc);
+        }
+    }
+
+    // ==================== PRINTTICKET HELPERS (STAPLE & V4 DRIVERS) ====================
+
+    private static bool IsV4DevMode(byte[]? dmBytes)
+    {
+        if (dmBytes == null || dmBytes.Length < 224) return false;
+        var dm = BytesToStruct<DEVMODEW>(dmBytes);
+        if (dm.dmSize <= 0 || dm.dmSize >= dmBytes.Length) return false;
+        // Windows V4 XPS/IPP drivers store "V4DM" signature inside dmDriverExtra
+        var extra = dmBytes.AsSpan(dm.dmSize);
+        ReadOnlySpan<byte> sig = "V4DM"u8;
+        return extra.IndexOf(sig) >= 0;
+    }
+
+    public static bool CheckPrintTicketStapleSupported(string printerName)
+    {
+        if (string.IsNullOrWhiteSpace(printerName)) return false;
+        try
+        {
+            using var server = new LocalPrintServer();
+            using var queue = server.GetPrintQueue(printerName);
+            using var capsStream = queue.GetPrintCapabilitiesAsXml();
+            var doc = new XmlDocument();
+            doc.Load(capsStream);
+            var ns = new XmlNamespaceManager(doc.NameTable);
+            ns.AddNamespace("psf", "http://schemas.microsoft.com/windows/2003/08/printing/printschemaframework");
+            ns.AddNamespace("psk", "http://schemas.microsoft.com/windows/2003/08/printing/printschemakeywords");
+            var options = doc.SelectNodes("//psf:Feature[@name='psk:JobStapleAllDocuments']/psf:Option", ns);
+            return options != null && options.Count > 1;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    public static int ReadStapleFromDevMode(string printerName, byte[]? dmBytes)
+    {
+        if (string.IsNullOrWhiteSpace(printerName) || dmBytes == null || dmBytes.Length < Marshal.SizeOf<DEVMODEW>())
+            return 0;
+
+        try
+        {
+            using var server = new LocalPrintServer();
+            using var queue = server.GetPrintQueue(printerName);
+            using var conv = new PrintTicketConverter(printerName, queue.ClientPrintSchemaVersion);
+            var pt = conv.ConvertDevModeToPrintTicket(dmBytes);
+            return pt.Stapling switch
+            {
+                Stapling.StapleTopLeft or Stapling.StapleTopRight or Stapling.StapleBottomLeft or Stapling.StapleBottomRight => 1,
+                Stapling.StapleDualLeft or Stapling.StapleDualRight or Stapling.StapleDualTop or Stapling.StapleDualBottom => 2,
+                Stapling.SaddleStitch => 3,
+                _ => 0
+            };
+        }
+        catch
+        {
+            return 0;
+        }
+    }
+
+    private static byte[] ApplyPrintTicketOverrides(
+        string printerName,
+        byte[] dmBytes,
+        DevModeOverrides overrides,
+        bool syncAllV4Fields)
+    {
+        try
+        {
+            using var server = new LocalPrintServer();
+            using var queue = server.GetPrintQueue(printerName);
+            using var conv = new PrintTicketConverter(printerName, queue.ClientPrintSchemaVersion);
+            var pt = conv.ConvertDevModeToPrintTicket(dmBytes);
+            bool modified = false;
+
+            if (overrides.Staple.HasValue)
+            {
+                var currentStaple = pt.Stapling ?? Stapling.None;
+                Stapling targetStaple = overrides.Staple.Value switch
+                {
+                    1 => Stapling.StapleTopLeft,
+                    2 => Stapling.StapleDualLeft,
+                    3 => Stapling.SaddleStitch,
+                    _ => Stapling.None
+                };
+
+                if (targetStaple != currentStaple)
+                {
+                    pt.Stapling = targetStaple;
+                    modified = true;
+                }
+            }
+
+            if (syncAllV4Fields)
+            {
+                if (overrides.Color.HasValue)
+                {
+                    pt.OutputColor = overrides.Color.Value == 1 ? OutputColor.Color : OutputColor.Monochrome;
+                    modified = true;
+                }
+                if (overrides.Duplex.HasValue)
+                {
+                    pt.Duplexing = overrides.Duplex.Value switch
+                    {
+                        1 => Duplexing.TwoSidedLongEdge,
+                        2 => Duplexing.TwoSidedShortEdge,
+                        _ => Duplexing.OneSided
+                    };
+                    modified = true;
+                }
+                if (overrides.Orientation is "portrait" or "landscape")
+                {
+                    pt.PageOrientation = overrides.Orientation == "landscape" ? PageOrientation.Landscape : PageOrientation.Portrait;
+                    modified = true;
+                }
+                if (overrides.Copies is > 0)
+                {
+                    pt.CopyCount = Math.Max(1, overrides.Copies.Value);
+                    modified = true;
+                }
+                if (overrides.Collate.HasValue)
+                {
+                    pt.Collation = overrides.Collate.Value ? Collation.Collated : Collation.Uncollated;
+                    modified = true;
+                }
+                if (overrides.PaperCode is > 0)
+                {
+                    PageMediaSizeName? pmsName = overrides.PaperCode.Value switch
+                    {
+                        8 => PageMediaSizeName.ISOA3,
+                        9 => PageMediaSizeName.ISOA4,
+                        11 => PageMediaSizeName.ISOA5,
+                        1 => PageMediaSizeName.NorthAmericaLetter,
+                        5 => PageMediaSizeName.NorthAmericaLegal,
+                        12 => PageMediaSizeName.JISB4,
+                        13 => PageMediaSizeName.JISB5,
+                        _ => null
+                    };
+                    if (pmsName.HasValue)
+                    {
+                        pt.PageMediaSize = new PageMediaSize(pmsName.Value);
+                        modified = true;
+                    }
+                }
+            }
+
+            if (!modified)
+                return dmBytes;
+
+            var validated = queue.MergeAndValidatePrintTicket(pt, pt).ValidatedPrintTicket;
+            byte[] converted = conv.ConvertPrintTicketToDevMode(validated, BaseDevModeType.PrinterDefault);
+            return converted is { Length: > 0 } && converted.Length >= Marshal.SizeOf<DEVMODEW>()
+                ? converted
+                : dmBytes;
+        }
+        catch
+        {
+            return dmBytes;
         }
     }
 

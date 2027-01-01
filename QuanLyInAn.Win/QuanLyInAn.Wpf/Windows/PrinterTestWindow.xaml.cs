@@ -190,6 +190,7 @@ public partial class PrinterTestWindow : Window
             color: dlgRes.Color,
             copies: dlgRes.Copies,
             collate: dlgRes.Collate,
+            staple: dlgRes.Staple,
             trayCode: dlgRes.TrayCode,
             mediaType: dlgRes.MediaType,
             resolutionDpi: dlgRes.ResolutionDpi,

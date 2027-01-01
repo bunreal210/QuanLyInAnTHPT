@@ -68,7 +68,10 @@ public sealed class PdfProcessingService
                 return (595.0, 842.0);
             int idx = Math.Clamp(pageIndex0Based, 0, doc.PageCount - 1);
             var page = doc.Pages[idx];
-            return (page.Width.Point, page.Height.Point);
+            double w = page.Width.Point;
+            double h = page.Height.Point;
+            int rot = ((page.Rotate % 360) + 360) % 360;
+            return rot is 90 or 270 ? (h, w) : (w, h);
         }
         catch
         {

@@ -101,6 +101,79 @@ public class WinDriverServiceTests : IDisposable
         Assert.Equal("landscape", parsed.Orientation);
     }
 
+    [Fact]
+    public void UpdateDevModeBytes_StapleRoundTrip_OnRicohIfInstalled()
+    {
+        var printers = _winDriver.ListWindowsPrinters(forceRefresh: true);
+        var ricoh = printers.FirstOrDefault(p => p.WindowsName.Contains("RICOH MP 7503 PCL 6", StringComparison.OrdinalIgnoreCase));
+        if (ricoh == null) return;
+
+        var caps = _winDriver.GetPrinterCapabilities(ricoh.WindowsName, forceRefresh: true);
+        Assert.True(caps.StapleSupported);
+        Assert.NotNull(caps.DefaultDevModeBytes);
+
+        // Apply A3 + Tray 2 + Simplex + 1 Staple Top Left + 3 copies + Collate
+        var tray2 = caps.Bins.FirstOrDefault(b => b.Name.Replace(" ", "").Contains("Tray2", StringComparison.OrdinalIgnoreCase));
+        var a3 = caps.Papers.FirstOrDefault(p => p.Canonical == "A3");
+        int paperCode = a3?.Code ?? 8;
+        int trayCode = tray2?.Code ?? 0;
+
+        var updated = _winDriver.UpdateDevModeBytes(ricoh.WindowsName, caps.DefaultDevModeBytes, new DevModeOverrides
+        {
+            PaperCode = paperCode,
+            TrayCode = trayCode > 0 ? trayCode : null,
+            Duplex = 0,
+            Color = 0,
+            Copies = 3,
+            Collate = true,
+            Staple = 1,
+            Orientation = "landscape",
+            Scale = 100
+        });
+
+        Assert.NotNull(updated);
+        var parsed = WinDriverService.ParseDevModeBytes(updated, caps);
+        Assert.Equal(paperCode, parsed.PaperCode);
+        if (trayCode > 0) Assert.Equal(trayCode, parsed.TrayCode);
+        Assert.Equal(0, parsed.Duplex);
+        Assert.Equal(0, parsed.Color);
+        Assert.Equal(3, parsed.Copies);
+        Assert.True(parsed.Collate);
+        Assert.Equal("landscape", parsed.Orientation);
+        Assert.Equal(100, parsed.Scale);
+        Assert.Equal(1, WinDriverService.ReadStapleFromDevMode(ricoh.WindowsName, updated));
+
+        // Now verify switching back to Staple = 0 clears staple cleanly
+        var cleared = _winDriver.UpdateDevModeBytes(ricoh.WindowsName, updated, new DevModeOverrides { Staple = 0 });
+        Assert.NotNull(cleared);
+        Assert.Equal(0, WinDriverService.ReadStapleFromDevMode(ricoh.WindowsName, cleared));
+    }
+
+    [Fact]
+    public void Database_MigratesLegacySumatraEngineOnce()
+    {
+        var dbPath = Path.Combine(_tempDir, "mig_test.db");
+        var db = new QuanLyInAn.Core.Data.DatabaseService(dbPath);
+        db.Initialize();
+        var repo = new QuanLyInAn.Core.Data.Repository(db);
+
+        // Simulate a legacy DB that had print_engine = 'sumatra' without the v3.1.3 migration flag
+        using (var conn = db.CreateConnection())
+        {
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "UPDATE settings SET value = 'sumatra' WHERE key = 'print_engine'; DELETE FROM settings WHERE key = 'migrated_gdi_engine_v313';";
+            cmd.ExecuteNonQuery();
+        }
+
+        db.Initialize();
+        Assert.Equal("gdi", repo.GetSetting("print_engine", ""));
+
+        // Subsequent explicit switch back to 'sumatra' must stick
+        repo.SetSetting("print_engine", "sumatra");
+        db.Initialize();
+        Assert.Equal("sumatra", repo.GetSetting("print_engine", ""));
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_tempDir, true); } catch { }

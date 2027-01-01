@@ -23,6 +23,7 @@ public sealed class PrintConfigModel
     public int MediaType { get; set; }
     public int ResolutionDpi { get; set; }
     public string Orientation { get; set; } = "auto";
+    public string PageRange { get; set; } = string.Empty;
     public string PrintEngine { get; set; } = "gdi";
     public byte[]? DevModeBytes { get; set; }
     public string DevModeB64 { get; set; } = string.Empty;
@@ -51,6 +52,7 @@ public sealed class PrintConfigModel
         MediaType = MediaType,
         ResolutionDpi = ResolutionDpi,
         Orientation = Orientation,
+        PageRange = PageRange,
         PrintEngine = PrintEngine,
         DevModeBytes = DevModeBytes != null ? (byte[])DevModeBytes.Clone() : null,
         DevModeB64 = DevModeB64,

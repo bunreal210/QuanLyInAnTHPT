@@ -384,6 +384,7 @@ public class ParsedDevModeInfo
     public bool Collate { get; set; } = true;
     public int MediaType { get; set; }
     public string MediaTypeName { get; set; } = string.Empty;
+    public int Staple { get; set; }
 }
 
 public class PrinterCapabilities
@@ -435,6 +436,7 @@ public class NativePrintDialogResult
     public int ResolutionDpi { get; set; }
     public string Orientation { get; set; } = "auto";
     public bool Collate { get; set; } = true;
+    public int Staple { get; set; }
     public string PageRange { get; set; } = string.Empty;
     public byte[]? DevModeBytes { get; set; }
     public string DevModeB64 { get; set; } = string.Empty;
@@ -466,6 +468,7 @@ public class DevModeOverrides
     public bool? Collate { get; set; }
     public int? MediaType { get; set; }
     public int? Scale { get; set; }
+    public int? Staple { get; set; }
 }
 
 public class PriceRuleSyncDto

@@ -468,8 +468,25 @@ public partial class MainViewModel : ObservableObject
     partial void OnOrientationChanged(string value) { if (!_suppressUiSync) OnConfigChanged(); }
     partial void OnCollateChanged(bool value) { if (!_suppressUiSync) OnConfigChanged(); }
     partial void OnOriginalPaperChanged(string value) { if (!_suppressUiSync) OnConfigChanged(); }
-    partial void OnCopiesChanged(int value) { if (!_suppressUiSync) RecalculateCost(); }
-    partial void OnPageRangeChanged(string value) { if (!_suppressUiSync) RecalculateCost(); }
+    partial void OnCopiesChanged(int value)
+    {
+        if (_suppressUiSync) return;
+        RecalculateCost();
+        if (SelectedQueueItem != null)
+            SelectedQueueItem.SavedConfig = BuildCurrentFullConfig();
+    }
+    partial void OnPageRangeChanged(string value)
+    {
+        if (_suppressUiSync) return;
+        RecalculateCost();
+        if (SelectedQueueItem != null)
+            SelectedQueueItem.SavedConfig = BuildCurrentFullConfig();
+    }
+    partial void OnScalePercentChanged(int value)
+    {
+        if (_suppressUiSync) return;
+        OnConfigChanged();
+    }
     partial void OnIsFreeChanged(bool value) { if (!_suppressUiSync) RecalculateCost(); }
     partial void OnIsOverrideAmountChanged(bool value) { if (!_suppressUiSync) RecalculateCost(); }
     partial void OnOverrideAmountTextChanged(string value) { if (!_suppressUiSync) RecalculateCost(); }
@@ -576,11 +593,11 @@ public partial class MainViewModel : ObservableObject
         SelectedPrinter = Printers.FirstOrDefault();
         _suppressUiSync = false;
 
-        LoadPrinterDriverData(SelectedPrinter?.WindowsName ?? string.Empty);
+        LoadPrinterDriverData(SelectedPrinter?.WindowsName ?? string.Empty, syncUiFromDriver: true);
         StatusMessage = $"Đã làm mới danh sách máy in: tìm thấy {Printers.Count} máy in.";
     }
 
-    private void LoadPrinterDriverData(string printerName)
+    private void LoadPrinterDriverData(string printerName, bool syncUiFromDriver = true)
     {
         if (string.IsNullOrWhiteSpace(printerName))
         {
@@ -598,7 +615,11 @@ public partial class MainViewModel : ObservableObject
             _currentPrinterForDevMode = printerName;
         }
 
-        string prevPaper = SelectedDriverPaper?.Canonical ?? "A4";
+        var defParsed = _currentDriverCaps.DefaultParsed;
+        string prevPaper = (syncUiFromDriver && defParsed != null && !string.IsNullOrWhiteSpace(defParsed.CanonicalPaper))
+            ? defParsed.CanonicalPaper
+            : (SelectedDriverPaper?.Canonical ?? "A4");
+        int prevPaperCode = syncUiFromDriver && defParsed != null ? defParsed.PaperCode : 0;
 
         _suppressUiSync = true;
         DriverPapers.Clear();
@@ -614,7 +635,7 @@ public partial class MainViewModel : ObservableObject
             DriverPapers.Add(new DriverPaperInfo { Code = 11, Name = "A5", Canonical = "A5" });
             DriverPapers.Add(new DriverPaperInfo { Code = 1, Name = "Letter", Canonical = "Letter" });
         }
-        SelectMainPaper(0, prevPaper);
+        SelectMainPaper(prevPaperCode, prevPaper);
 
         DriverBins.Clear();
         CoverBins.Clear();
@@ -637,20 +658,37 @@ public partial class MainViewModel : ObservableObject
             CoverBins.Add(new DriverBinInfo { Code = 2, Name = "Khay 2 (Tray 2)" });
             CoverBins.Add(new DriverBinInfo { Code = 4, Name = "Khay tay (Bypass)" });
         }
-        SelectedDriverBin = DriverBins.FirstOrDefault();
+        if (syncUiFromDriver && defParsed != null && defParsed.TrayCode > 0)
+            SelectMainTray(defParsed.TrayCode, defParsed.BinName);
+        else
+            SelectedDriverBin = DriverBins.FirstOrDefault();
         SelectCoverTray(CoverTrayCode);
 
         DriverMediaTypes.Clear();
         DriverMediaTypes.Add(new DriverMediaTypeInfo { Code = 0, Name = "📄 Chất liệu: Mặc định Driver" });
         foreach (var m in _currentDriverCaps.MediaTypes)
             DriverMediaTypes.Add(m);
-        SelectedMediaType = DriverMediaTypes.FirstOrDefault();
+        if (syncUiFromDriver && defParsed != null && defParsed.MediaType > 0)
+            SelectedMediaType = DriverMediaTypes.FirstOrDefault(m => m.Code == defParsed.MediaType) ?? DriverMediaTypes.FirstOrDefault();
+        else
+            SelectedMediaType = DriverMediaTypes.FirstOrDefault();
 
         DriverResolutions.Clear();
         DriverResolutions.Add(new DriverResolutionInfo { XDpi = 0, YDpi = 0, Label = "⚙️ DPI: Mặc định Driver" });
         foreach (var r in _currentDriverCaps.Resolutions)
             DriverResolutions.Add(r);
-        SelectedResolution = DriverResolutions.FirstOrDefault();
+        if (syncUiFromDriver && defParsed != null && defParsed.ResolutionDpi > 0)
+            SelectedResolution = DriverResolutions.FirstOrDefault(r => r.XDpi == defParsed.ResolutionDpi) ?? DriverResolutions.FirstOrDefault();
+        else
+            SelectedResolution = DriverResolutions.FirstOrDefault();
+
+        if (syncUiFromDriver && defParsed != null)
+        {
+            SelectedColor = defParsed.Color;
+            SelectedDuplex = defParsed.Duplex;
+            Collate = defParsed.Collate;
+            Staple = defParsed.Staple;
+        }
         _suppressUiSync = false;
 
         UpdateDriverStatusStrip();
@@ -730,6 +768,7 @@ public partial class MainViewModel : ObservableObject
             MediaType = SelectedMediaType?.Code ?? 0,
             ResolutionDpi = SelectedResolution?.XDpi ?? 0,
             Orientation = Orientation,
+            PageRange = PageRange,
             PrintEngine = PrintEngineSetting,
             DevModeBytes = _currentDevModeBytes,
             DevModeB64 = WinDriverService.SerializeDevMode(_currentDevModeBytes),
@@ -749,7 +788,7 @@ public partial class MainViewModel : ObservableObject
                 _suppressUiSync = true;
                 SelectedPrinter = match;
                 _suppressUiSync = false;
-                LoadPrinterDriverData(match.WindowsName);
+                LoadPrinterDriverData(match.WindowsName, syncUiFromDriver: false);
             }
         }
 
@@ -765,6 +804,16 @@ public partial class MainViewModel : ObservableObject
             {
                 _currentDevModeBytes = dm;
                 _currentPrinterForDevMode = SelectedPrinter?.WindowsName ?? string.Empty;
+            }
+        }
+        else
+        {
+            // Reset back to printer default DEVMODE so custom finisher/staple from a previous preset never leaks!
+            string pName = SelectedPrinter?.WindowsName ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(pName))
+            {
+                _currentDevModeBytes = _currentDriverCaps.DefaultDevModeBytes ?? _winDriver.GetDefaultDevModeBytes(pName);
+                _currentPrinterForDevMode = pName;
             }
         }
 
@@ -788,6 +837,7 @@ public partial class MainViewModel : ObservableObject
         SelectCoverTray(cfg.CoverTrayCode);
         CoverDuplex = cfg.CoverDuplex;
         Orientation = cfg.Orientation;
+        PageRange = cfg.PageRange;
         Collate = cfg.Collate;
         if (cfg.Copies > 0) Copies = cfg.Copies;
         PrintEngineSetting = cfg.PrintEngine;
@@ -860,6 +910,7 @@ public partial class MainViewModel : ObservableObject
             Duplex = cfg.Duplex,
             Copies = cfg.Copies,
             Collate = cfg.Collate,
+            Staple = cfg.Staple,
             Orientation = cfg.Orientation is "portrait" or "landscape" ? cfg.Orientation : null
         });
 
@@ -871,11 +922,12 @@ public partial class MainViewModel : ObservableObject
 
         _suppressUiSync = true;
         SelectMainPaper(res.Parsed.PaperCode, res.Parsed.CanonicalPaper);
-        SelectMainTray(res.Parsed.TrayCode, "");
+        SelectMainTray(res.Parsed.TrayCode, res.Parsed.BinName);
         SelectedMediaType = DriverMediaTypes.FirstOrDefault(m => m.Code == res.Parsed.MediaType) ?? DriverMediaTypes.FirstOrDefault();
         SelectedResolution = DriverResolutions.FirstOrDefault(r => r.XDpi == res.Parsed.ResolutionDpi) ?? DriverResolutions.FirstOrDefault();
         SelectedColor = res.Parsed.Color;
         SelectedDuplex = res.Parsed.Duplex;
+        Staple = res.Parsed.Staple;
         if (res.Parsed.Orientation is "portrait" or "landscape")
             Orientation = res.Parsed.Orientation;
         if (res.Parsed.Copies > 0) Copies = res.Parsed.Copies;
@@ -917,6 +969,28 @@ public partial class MainViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(name)) return;
         var cfg = BuildCurrentFullConfig();
+        if (!string.IsNullOrWhiteSpace(cfg.PrinterName))
+        {
+            byte[]? syncedDm = _winDriver.UpdateDevModeBytes(cfg.PrinterName, cfg.DevModeBytes, new DevModeOverrides
+            {
+                PaperCode = cfg.PaperCode > 0 ? cfg.PaperCode : null,
+                TrayCode = cfg.TrayCode > 0 ? cfg.TrayCode : null,
+                MediaType = cfg.MediaType > 0 ? cfg.MediaType : null,
+                ResolutionDpi = cfg.ResolutionDpi > 0 ? cfg.ResolutionDpi : null,
+                Color = cfg.Color,
+                Duplex = cfg.Duplex,
+                Copies = cfg.Copies,
+                Collate = cfg.Collate,
+                Staple = cfg.Staple,
+                Orientation = cfg.Orientation is "portrait" or "landscape" ? cfg.Orientation : null
+            });
+            if (syncedDm != null)
+            {
+                cfg.DevModeBytes = syncedDm;
+                cfg.DevModeB64 = WinDriverService.SerializeDevMode(syncedDm);
+                cfg.DriverSummary = _winDriver.FormatDriverSummary(cfg.PrinterName, syncedDm, _currentDriverCaps);
+            }
+        }
         long newId = _repo.CreatePreset(new Preset
         {
             Name = name.Trim(),
@@ -1377,7 +1451,7 @@ public partial class MainViewModel : ObservableObject
                 _suppressUiSync = true;
                 SelectedPrinter = match;
                 _suppressUiSync = false;
-                LoadPrinterDriverData(match.WindowsName);
+                LoadPrinterDriverData(match.WindowsName, syncUiFromDriver: false);
             }
         }
 
@@ -1389,9 +1463,13 @@ public partial class MainViewModel : ObservableObject
 
         _suppressUiSync = true;
         SelectMainPaper(dlgRes.PaperCode, dlgRes.Paper);
-        SelectMainTray(dlgRes.TrayCode, "");
+        SelectMainTray(dlgRes.TrayCode, dlgRes.BinName);
+        SelectedMediaType = DriverMediaTypes.FirstOrDefault(m => m.Code == dlgRes.MediaType) ?? DriverMediaTypes.FirstOrDefault();
+        SelectedResolution = DriverResolutions.FirstOrDefault(r => r.XDpi == dlgRes.ResolutionDpi) ?? DriverResolutions.FirstOrDefault();
         SelectedColor = dlgRes.Color;
         SelectedDuplex = dlgRes.Duplex;
+        Collate = dlgRes.Collate;
+        Staple = dlgRes.Staple;
         Copies = Math.Max(1, dlgRes.Copies);
         if (!string.IsNullOrWhiteSpace(dlgRes.PageRange))
             PageRange = dlgRes.PageRange;
@@ -1400,10 +1478,11 @@ public partial class MainViewModel : ObservableObject
         UpdateDriverStatusStrip();
         UpdateConfigSummary();
         RecalculateCost();
-        if (SelectedQueueItem != null)
-            SelectedQueueItem.SavedConfig = BuildCurrentFullConfig();
+        var activeItem = SelectedQueueItem;
+        if (activeItem == null) return;
+        activeItem.SavedConfig = BuildCurrentFullConfig();
 
-        await ProcessJobAsync(SelectedQueueItem, mode: "silent", forceEngine: "gdi");
+        await ProcessJobAsync(activeItem, mode: "silent", forceEngine: "gdi");
     }
 
     [RelayCommand]
@@ -1543,6 +1622,7 @@ public partial class MainViewModel : ObservableObject
             catch { }
         }
 
+        string? lastPrintMsg = null;
         if (mode == "silent")
         {
             if (string.IsNullOrWhiteSpace(printerName))
@@ -1569,6 +1649,7 @@ public partial class MainViewModel : ObservableObject
                 coverMode: CoverMode,
                 coverTrayCode: CoverTrayCode,
                 coverDuplex: CoverDuplex,
+                staple: Staple,
                 mediaType: mediaCode,
                 resolutionDpi: resDpi,
                 orientation: orientationForPrinter,
@@ -1586,6 +1667,8 @@ public partial class MainViewModel : ObservableObject
                     MessageBox.Show(printRes.Error, "Lỗi in ấn", MessageBoxButton.OK, MessageBoxImage.Error);
                 return false;
             }
+            lastPrintMsg = printRes.Message;
+            StatusMessage = $"✅ {printRes.Message}";
         }
 
         var cost = _pricing.CalculatePrintCost(
@@ -1676,7 +1759,9 @@ public partial class MainViewModel : ObservableObject
 
         IsBusy = false;
         string savedBd = PaperBreakdownHelper.FormatShortBreakdown(job.SheetsA3, job.SheetsA4Regular, job.SheetsA4Cover, job.Sheets);
-        StatusMessage = $"✅ Đã lưu sổ [{job.Title}] ({job.Sheets:N0} tờ [{savedBd}] - {job.Amount:N0} đ).";
+        StatusMessage = !string.IsNullOrWhiteSpace(lastPrintMsg)
+            ? $"✅ {lastPrintMsg} | Đã lưu sổ ({job.Sheets:N0} tờ [{savedBd}] - {job.Amount:N0} đ)."
+            : $"✅ Đã lưu sổ [{job.Title}] ({job.Sheets:N0} tờ [{savedBd}] - {job.Amount:N0} đ).";
         return true;
     }
 
@@ -1758,12 +1843,27 @@ public partial class MainViewModel : ObservableObject
             LayoutMode = job.LayoutMode,
             Staple = job.Staple,
             CoverMode = job.CoverMode,
+            CoverTrayCode = job.CoverTrayCode,
+            CoverDuplex = job.CoverDuplex,
             Tray = job.Tray,
             ResolutionDpi = job.ResolutionDpi,
             Orientation = job.Orientation,
             ScaleMode = job.ScaleMode,
             PrintEngine = job.PrintEngine
         });
+
+        if (!string.IsNullOrWhiteSpace(job.MediaType))
+        {
+            var matchedMedia = DriverMediaTypes.FirstOrDefault(m =>
+                m.Name.Equals(job.MediaType, StringComparison.OrdinalIgnoreCase));
+            if (matchedMedia != null)
+            {
+                _suppressUiSync = true;
+                SelectedMediaType = matchedMedia;
+                _suppressUiSync = false;
+                UpdateConfigSummary();
+            }
+        }
 
         await AddFilesToQueueAsync([path]);
         switchToPrintTab();

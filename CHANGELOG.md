@@ -6,6 +6,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ---
 
+## [3.1.3] - 2027-01-01
+
+### Fixed
+- **Deep Print Configuration, PrintTicket Stapling & Windows Preferences Sync (`QuanLyInAn.Win`):**
+  - Migrated legacy `'sumatra'` `print_engine` settings once to `'gdi'` (`migrated_gdi_engine_v313`) so existing installations honor full Windows Driver `DEVMODE`, Finisher, Stapling, and Preferences; removed silent SumatraPDF fallbacks that stripped all user print settings.
+  - Integrated `System.Printing.Interop.PrintTicketConverter` in `WinDriverService` to read and apply real hardware **Staple** settings (`None`, `StapleTopLeft`, `StapleDualLeft`, `SaddleStitch`) and keep **V4 drivers** (e.g., `Microsoft IPP Class Driver`) synchronized with the app's UI.
+  - Updated `GetDefaultDevModeBytes` to prioritize the user's saved Windows Printing Preferences (`UserPrintTicket` / `PRINTER_INFO_2.pDevMode`) and automatically sync main-screen controls (paper, tray, media type, DPI, color, duplex, collate, staple) on startup and printer switch.
+  - Prevented `DEVMODE` / finisher leakage when switching from a custom-driver preset to a preset without `devmode_b64` by resetting back to printer defaults.
+  - Fixed `SaveCurrentAsPreset` to sync current UI settings into `devmode_b64`, added `PageRange` & `Copies` & `ScalePercent` persistence to `SavedConfig`, added inline custom scale `%` input in `MainWindow.xaml`, and restored `MediaType`, `CoverTrayCode`, and `CoverDuplex` when reprinting from history.
+  - Fixed `ResolveTrayCode` hardcoded `tray2 -> 2` bug (which selected Tray 3 on Ricoh MP 7503) with Vietnamese alias matching (`khay`, `khaytay`/`manual`/`bypass`).
+  - Fixed cover+body multi-copy printing with `Collate = true` to send complete `[Front -> Body -> Back]` sets per copy instead of stacking all covers separately from bodies.
+  - Fixed `PdfProcessingService.GetPageSizePoints` to respect `/Rotate` 90°/270° PDF metadata so rotated/scanned PDFs keep accurate orientation, scaling, and duplex flip edge.
+  - Forced `dmScale = 100` in GDI mode to prevent driver double-scaling, fixed uncollated software copy order (`[1,1,2,2]`), and displayed the verified applied driver settings in the post-print status bar.
+  - Added real `RICOH MP 7503 PCL 6` staple round-trip and legacy DB migration unit tests (**32/32 .NET tests passing**).
+
+---
+
 ## [3.1.2] - 2026-12-28
 
 ### Fixed

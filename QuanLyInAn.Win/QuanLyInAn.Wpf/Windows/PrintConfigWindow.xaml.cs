@@ -201,6 +201,7 @@ public partial class PrintConfigWindow : Window
         int resolutionDpi = dItem?.XDpi ?? 0;
         int color = int.TryParse(GetSelectedTag(CbColor, "0"), out int c) ? c : 0;
         int duplex = int.TryParse(GetSelectedTag(CbDuplex, "1"), out int d) ? d : 1;
+        int staple = int.TryParse(GetSelectedTag(CbStaple, "0"), out int st) ? st : 0;
         bool collate = ChkCollate.IsChecked == true;
         string orientation = GetSelectedTag(CbOrientation, "auto");
 
@@ -217,6 +218,7 @@ public partial class PrintConfigWindow : Window
                 Duplex = duplex,
                 Copies = copies,
                 Collate = collate,
+                Staple = staple,
                 Orientation = orientation is "portrait" or "landscape" ? orientation : null
             }) ?? _devModeBytes;
         }
@@ -235,7 +237,7 @@ public partial class PrintConfigWindow : Window
             Copies = copies,
             Collate = collate,
             LayoutMode = GetSelectedTag(CbLayoutMode, "standard"),
-            Staple = int.TryParse(GetSelectedTag(CbStaple, "0"), out int st) ? st : 0,
+            Staple = staple,
             CoverMode = int.TryParse(GetSelectedTag(CbCoverMode, "0"), out int cv) ? cv : 0,
             Tray = tItem != null && tItem.Code > 0 ? tItem.Name : "auto",
             TrayCode = trayCode,
@@ -272,6 +274,7 @@ public partial class PrintConfigWindow : Window
             Duplex = cfg.Duplex,
             Copies = cfg.Copies,
             Collate = cfg.Collate,
+            Staple = cfg.Staple,
             Orientation = cfg.Orientation is "portrait" or "landscape" ? cfg.Orientation : null
         });
 
@@ -291,6 +294,7 @@ public partial class PrintConfigWindow : Window
         cfg.Duplex = res.Parsed.Duplex;
         cfg.Copies = res.Parsed.Copies;
         cfg.Collate = res.Parsed.Collate;
+        cfg.Staple = res.Parsed.Staple;
         if (res.Parsed.Orientation is "portrait" or "landscape")
             cfg.Orientation = res.Parsed.Orientation;
 
@@ -317,6 +321,7 @@ public partial class PrintConfigWindow : Window
             cfg.Duplex = parsed.Duplex;
             cfg.Copies = parsed.Copies;
             cfg.Collate = parsed.Collate;
+            cfg.Staple = WinDriverService.ReadStapleFromDevMode(_printerName, _devModeBytes);
             ApplyConfigToUi(cfg);
         }
     }
@@ -327,10 +332,10 @@ public partial class PrintConfigWindow : Window
         if (CbPresets.SelectedItem is not Preset p || p.Id <= 0) return;
 
         TxtPresetName.Text = p.Name;
-        byte[]? dm = _devModeBytes;
         if (!string.IsNullOrEmpty(p.DevmodeB64) && (string.IsNullOrEmpty(p.PrinterName) || p.PrinterName == _printerName))
-            dm = WinDriverService.DeserializeDevMode(p.DevmodeB64) ?? dm;
-        _devModeBytes = dm;
+            _devModeBytes = WinDriverService.DeserializeDevMode(p.DevmodeB64) ?? _caps.DefaultDevModeBytes;
+        else
+            _devModeBytes = _caps.DefaultDevModeBytes ?? _winDriver.GetDefaultDevModeBytes(_printerName);
 
         ApplyConfigToUi(new PrintConfigModel
         {

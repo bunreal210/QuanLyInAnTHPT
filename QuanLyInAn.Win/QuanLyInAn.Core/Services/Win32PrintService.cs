@@ -116,6 +116,7 @@ public sealed class Win32PrintService
         int coverMode = 0,
         int coverTrayCode = 0,
         int coverDuplex = 0,
+        int staple = 0,
         int mediaType = 0,
         int resolutionDpi = 0,
         string orientation = "auto",
@@ -146,7 +147,7 @@ public sealed class Win32PrintService
         int resolvedTrayCode = trayCode > 0 ? trayCode : ResolveTrayCode(caps, tray);
         int resolvedCoverTray = coverTrayCode > 0 ? coverTrayCode : ResolveTrayCode(caps, "tray2");
 
-        GdiPrintResult RunSingle(string targetPdf, int targetDuplex, int targetTray, string subTitle)
+        GdiPrintResult RunSingle(string targetPdf, int targetDuplex, int targetTray, int targetCopies, int? targetStaple, string subTitle)
         {
             if (string.Equals(engine, "gdi", StringComparison.OrdinalIgnoreCase))
             {
@@ -155,12 +156,13 @@ public sealed class Win32PrintService
                     PaperCode = resolvedPaperCode,
                     Duplex = targetDuplex,
                     Color = color,
-                    Copies = copies,
+                    Copies = targetCopies,
                     Collate = collate,
                     TrayCode = targetTray > 0 ? targetTray : null,
                     MediaType = mediaType > 0 ? mediaType : null,
                     ResolutionDpi = resolutionDpi > 0 ? resolutionDpi : null,
-                    Orientation = orientation is "portrait" or "landscape" ? orientation : null
+                    Orientation = orientation is "portrait" or "landscape" ? orientation : null,
+                    Staple = targetStaple
                 };
 
                 return _winDriver.PrintPdfViaGdi(
@@ -173,7 +175,7 @@ public sealed class Win32PrintService
                     scalePercent: scalePercent,
                     orientationMode: orientation,
                     renderDpi: renderDpi,
-                    copies: copies,
+                    copies: targetCopies,
                     collate: collate,
                     cancellationToken: cancellationToken,
                     onPageProgress: onPageProgress);
@@ -190,7 +192,7 @@ public sealed class Win32PrintService
                 _ => "fit"
             };
             string settingsStr = BuildSumatraPrintSettings(
-                copies: copies,
+                copies: targetCopies,
                 duplex: targetDuplex,
                 color: color,
                 paper: paper,
@@ -213,7 +215,7 @@ public sealed class Win32PrintService
         if (coverMode == 3)
         {
             int targetTray = resolvedCoverTray > 0 ? resolvedCoverTray : resolvedTrayCode;
-            return RunSingle(pdfPath, coverDuplex, targetTray, docTitle);
+            return RunSingle(pdfPath, coverDuplex, targetTray, copies, staple, docTitle);
         }
 
         // Tach bia rieng (1: bia truoc, 4: bia sau, 2: ca bia truoc & sau)
@@ -224,39 +226,63 @@ public sealed class Win32PrintService
             string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss_fff");
 
             var (frontPdf, bodyPdf, backPdf) = _pdfService.SplitCoverPartsPdf(pdfPath, tempDir, stamp, coverMode, coverDuplex);
-            var steps = new List<(string? Pdf, int Dup, int Tray, string Label)>
+            var steps = new List<(string? Pdf, int Dup, int Tray, string Label, bool ApplyStaple)>
             {
-                (frontPdf, coverDuplex, resolvedCoverTray, "Bìa trước"),
-                (bodyPdf, duplex, resolvedTrayCode, "Ruột"),
-                (backPdf, coverDuplex, resolvedCoverTray, "Bìa sau")
+                (frontPdf, coverDuplex, resolvedCoverTray, "Bìa trước", false),
+                (bodyPdf, duplex, resolvedTrayCode, "Ruột", true),
+                (backPdf, coverDuplex, resolvedCoverTray, "Bìa sau", false)
             };
 
             GdiPrintResult? lastSuccess = null;
             int totalPagesSent = 0;
-            foreach (var (partPdf, partDup, partTray, partLabel) in steps)
-            {
-                if (string.IsNullOrEmpty(partPdf) || !File.Exists(partPdf))
-                    continue;
 
-                var res = RunSingle(partPdf, partDup, partTray, $"{docTitle} [{partLabel}]");
-                if (!res.Success) return res;
-                totalPagesSent += res.PagesSent;
-                lastSuccess = res;
+            if (copies > 1 && collate)
+            {
+                // When collating cover + body sets, send one complete [Front -> Body -> Back] set per copy
+                for (int copyIdx = 0; copyIdx < copies; copyIdx++)
+                {
+                    if (cancellationToken.IsCancellationRequested)
+                        return new GdiPrintResult { Success = false, Cancelled = true, Engine = engine, Error = "Đã hủy lệnh in." };
+
+                    foreach (var (partPdf, partDup, partTray, partLabel, partStaple) in steps)
+                    {
+                        if (string.IsNullOrEmpty(partPdf) || !File.Exists(partPdf))
+                            continue;
+
+                        var res = RunSingle(partPdf, partDup, partTray, 1, partStaple ? staple : 0, $"{docTitle} [Bộ {copyIdx + 1} - {partLabel}]");
+                        if (!res.Success) return res;
+                        totalPagesSent += res.PagesSent;
+                        lastSuccess = res;
+                    }
+                }
+            }
+            else
+            {
+                foreach (var (partPdf, partDup, partTray, partLabel, partStaple) in steps)
+                {
+                    if (string.IsNullOrEmpty(partPdf) || !File.Exists(partPdf))
+                        continue;
+
+                    var res = RunSingle(partPdf, partDup, partTray, copies, partStaple ? staple : 0, $"{docTitle} [{partLabel}]");
+                    if (!res.Success) return res;
+                    totalPagesSent += res.PagesSent;
+                    lastSuccess = res;
+                }
             }
 
             if (lastSuccess != null)
             {
-                string trayDesc = resolvedCoverTray > 0 ? $"Khay {resolvedCoverTray}" : "Khay bìa";
+                string trayDesc = resolvedCoverTray > 0 ? $"Khay mã {resolvedCoverTray}" : "Khay bìa";
                 string covDupDesc = coverDuplex == 0 ? "1 mặt" : (coverDuplex == 2 ? "2 mặt ngắn" : "2 mặt dài");
                 lastSuccess.PagesSent = totalPagesSent;
-                lastSuccess.Message = $"Đã in tách bìa ({trayDesc}, bìa {covDupDesc}) + ruột thành công tới '{printerName}'.";
+                lastSuccess.Message = $"Đã in tách bìa ({trayDesc}, bìa {covDupDesc}) + ruột ({copies} bộ) thành công tới '{printerName}'.";
                 return lastSuccess;
             }
 
             return new GdiPrintResult { Success = false, Engine = engine, Error = "Không có trang nào để in." };
         }
 
-        return RunSingle(pdfPath, duplex, resolvedTrayCode, docTitle);
+        return RunSingle(pdfPath, duplex, resolvedTrayCode, copies, staple, docTitle);
     }
 
     private static int ResolveTrayCode(PrinterCapabilities caps, string? trayKey)
@@ -264,17 +290,42 @@ public sealed class Win32PrintService
         if (string.IsNullOrWhiteSpace(trayKey) || trayKey.Equals("auto", StringComparison.OrdinalIgnoreCase))
             return 0;
 
-        string clean = trayKey.Replace(" ", "").Replace("_", "").ToLowerInvariant();
+        string clean = trayKey.Replace(" ", "").Replace("_", "").Replace("-", "").ToLowerInvariant();
         foreach (var b in caps.Bins)
         {
-            string bClean = b.Name.Replace(" ", "").Replace("_", "").ToLowerInvariant();
+            string bClean = b.Name.Replace(" ", "").Replace("_", "").Replace("-", "").ToLowerInvariant();
             if (bClean == clean || bClean.Contains(clean, StringComparison.OrdinalIgnoreCase))
                 return b.Code;
         }
 
-        if (clean == "tray1") return 1;
-        if (clean == "tray2") return 2;
-        if (clean == "bypass") return 4;
+        // Vietnamese alias fallback (e.g. tray2 <-> khay2, bypass <-> manual/khaytay)
+        if (clean.StartsWith("tray") && int.TryParse(clean[4..], out int trayNum))
+        {
+            string khayAlias = $"khay{trayNum}";
+            foreach (var b in caps.Bins)
+            {
+                string bClean = b.Name.Replace(" ", "").Replace("_", "").Replace("-", "").ToLowerInvariant();
+                if (bClean.Contains(khayAlias, StringComparison.OrdinalIgnoreCase))
+                    return b.Code;
+            }
+        }
+        else if (clean is "bypass" or "manual" or "khaytay")
+        {
+            foreach (var b in caps.Bins)
+            {
+                string bClean = b.Name.Replace(" ", "").Replace("_", "").Replace("-", "").ToLowerInvariant();
+                if (bClean.Contains("bypass") || bClean.Contains("manual") || bClean.Contains("khaytay"))
+                    return b.Code;
+            }
+        }
+
+        // Only use generic Windows DMBIN fallback when driver reports no bin list at all
+        if (caps.Bins.Count == 0)
+        {
+            if (clean == "tray1") return 1;
+            if (clean == "tray2") return 2;
+            if (clean == "bypass") return 4;
+        }
         return 0;
     }
 
@@ -399,42 +450,12 @@ public sealed class Win32PrintService
         }
 
         if (proc.ExitCode == 0)
-            return (true, $"Đã gửi thành công lệnh in (SumatraPDF) tới máy in: {printerName}");
+            return (true, $"Đã gửi thành công lệnh in (SumatraPDF: {printSettings}) tới máy in: {printerName}");
 
-        // Tier 2 fallback: minimal Sumatra print
-        try
-        {
-            var fbPsi = new ProcessStartInfo
-            {
-                FileName = sumatraPath,
-                Arguments = $"-silent -print-to \"{printerName}\" \"{pdfPath}\"",
-                CreateNoWindow = true,
-                UseShellExecute = false
-            };
-            using var fb = Process.Start(fbPsi);
-            if (fb != null && fb.WaitForExit(60000) && fb.ExitCode == 0)
-                return (true, $"Đã gửi lệnh in (chế độ dự phòng) tới máy in: {printerName}");
-        }
-        catch { }
-
-        // Tier 3 fallback: Windows ShellExecute printto
-        try
-        {
-            var shPsi = new ProcessStartInfo
-            {
-                FileName = Path.GetFullPath(pdfPath),
-                Verb = "printto",
-                Arguments = $"\"{printerName}\"",
-                UseShellExecute = true,
-                CreateNoWindow = true
-            };
-            Process.Start(shPsi);
-            return (true, $"Đã gửi lệnh in qua Windows Shell tới máy in: {printerName}");
-        }
-        catch
-        {
-            string err = proc.StandardError.ReadToEnd();
-            return (false, string.IsNullOrWhiteSpace(err) ? $"SumatraPDF thoát với mã lỗi {proc.ExitCode}." : err);
-        }
+        // Do NOT silently fall back to bare -print-to / ShellExecute printto because that drops ALL user print settings!
+        string err = proc.StandardError.ReadToEnd();
+        return (false, string.IsNullOrWhiteSpace(err)
+            ? $"SumatraPDF thất bại với mã lỗi {proc.ExitCode}. Hãy chuyển Động cơ in sang 'Windows Driver GDI' trong Cài đặt để áp dụng đầy đủ cấu hình."
+            : err);
     }
 }
